@@ -18,7 +18,7 @@ const args = process.argv.slice(2);
 const DRY = args.includes('--dry');
 const val = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 
-const STAGES = ['voice', 'build', 'audio', 'lint', 'render', 'verify'];
+const STAGES = ['voice', 'build', 'audio', 'lint', 'render', 'loudness', 'verify'];
 const from = val('--from') ?? 'voice';
 const to = val('--to') ?? 'verify';
 if (!STAGES.includes(from) || !STAGES.includes(to)) {
@@ -36,11 +36,12 @@ const QC = join(TOOLS, 'qc');
 // 兩門課同時做的話後建的會蓋掉先建的，而且渲染不會報錯——只是內容變成別門課的，
 // 20 分鐘後才會發現。所以 build 完蓋一個課程戳記，後面每一關都先驗它是不是這門課的。
 const INDEX = proj('index.html');
-const STAMP = /^<!-- course: ([\w-]+) -->/;
+// 戳記放在 doctype 的下一行：放在最前面的話，新版 hyperframes lint 會判成「沒有 HTML 外層」（root_composition_missing_html_wrapper）
+const STAMP = /<!-- course: ([\w-]+) -->/;
 
 const assertIndexIsThisCourse = () => {
   if (!existsSync(INDEX)) throw new Error('還沒有 index.html——先跑 --from build');
-  const m = readFileSync(INDEX, 'utf-8').slice(0, 120).match(STAMP);
+  const m = readFileSync(INDEX, 'utf-8').slice(0, 200).match(STAMP);
   if (!m) throw new Error('index.html 沒有課程戳記（是舊的或手動放的）——跑一次 --from build 重建');
   if (m[1] !== cfg.slug) {
     throw new Error(
@@ -87,7 +88,7 @@ if (want('voice')) {
 // ---- ② 組建 → ③ 音樂床 ----
 if (want('build')) {
   run('組建 composition', 'node', [here('build-composition.mjs'), INDEX]);
-  writeFileSync(INDEX, `<!-- course: ${cfg.slug} -->\n` + readFileSync(INDEX, 'utf-8'));
+  writeFileSync(INDEX, readFileSync(INDEX, 'utf-8').replace(/^(<!doctype html>\n)?/i, (d) => `${d}<!-- course: ${cfg.slug} -->\n`));
   // 教案附的螢幕錄影要變速到剛好撐滿段落；每段需要的秒數是 build 才算得出來的（clip-plan.json）
   run('錄影變速（有 clip-plan.json 才做事）', 'node', [join(PRODUCE, 'mk-clips.mjs')]);
 }
@@ -117,11 +118,20 @@ if (want('render')) {
     ['hyperframes', 'render', '.', '--browser-timeout', '180', '--fps', '30', '-o', OUT],
     {
       cwd: proj(),
-      env: { ...process.env, PRODUCER_PAGE_NAVIGATION_TIMEOUT_MS: '180000', PRODUCER_PLAYER_READY_TIMEOUT_MS: '180000' },
+      // FFMPEG_*：渲染器混音預設 5 分鐘、編碼 10 分鐘就逾時；400 句語音的 26 分鐘長片混音要十幾分鐘，
+      // 不放大會在「Processing audio tracks」失敗（2A1 四年級版踩到，預覽只有 61 句所以沒事）。
+      env: { ...process.env, PRODUCER_PAGE_NAVIGATION_TIMEOUT_MS: '180000', PRODUCER_PLAYER_READY_TIMEOUT_MS: '180000',
+        FFMPEG_PROCESS_TIMEOUT_MS: '7200000', FFMPEG_ENCODE_TIMEOUT_MS: '7200000', FFMPEG_STREAMING_TIMEOUT_MS: '7200000' },
     });
 }
 
-// ---- ⑥ 成品抽驗 ----
+// ---- ⑥ 補音量（渲染器會把整條混音壓低約 2.3 dB，見 fix-loudness.mjs；重跑不會重複加） ----
+if (want('loudness')) {
+  assertIndexIsThisCourse();
+  run('補音量', 'node', [join(PRODUCE, 'fix-loudness.mjs'), OUT]);
+}
+
+// ---- ⑦ 成品抽驗 ----
 if (want('verify')) run('成品抽驗', 'node', [join(QC, 'verify-output.mjs'), OUT]);
 
 console.log('\n✅ 完成');

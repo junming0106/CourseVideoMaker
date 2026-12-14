@@ -24,8 +24,9 @@ TMP = here("_bed")
 # composition 會把 #bgm 的音量推到 0.68；音效要按設計音量播出，得先除掉這個係數
 BGM_GAIN = 0.68
 # 音樂床裡的音樂要正規化到這個 RMS；乘上 BGM_GAIN 之後約 -30 dB，
-# 剛好落在 SKILL 要求的「停頓只有音樂 -30 dB 上下」
-TARGET_MUSIC_DBFS = -26.6
+# 剛好落在 SKILL 要求的「停頓只有音樂 -30 dB 上下」。
+# 原本 -26.6：2A2 成品停頓只比人聲低 11.8 dB（要求 ≥12），多壓 1 dB 留餘裕
+TARGET_MUSIC_DBFS = -27.6
 
 with open(here("sfx-cues.json"), encoding="utf-8") as f:
     spec = json.load(f)

@@ -142,7 +142,7 @@ node ../../../tools/qc/verify-output.mjs ../output/grade1-3.mp4
 ## ⚠️ 執行順序不能亂
 
 ```
-改台詞 → gen-voice → build-composition → mk-audio-bed → lint → render
+改台詞 → gen-voice → build-composition → mk-audio-bed → lint → render → fix-loudness
 ```
 
 - **`gen-voice` 必須在 `build-composition` 之前**：build 要讀 `voice-durations-*.json`

@@ -47,7 +47,8 @@ for (const seg of SEGS) {
     const tags = [d ? `${d.toFixed(2)}s` : '無配音', ln.hold ? `停頓 ${ln.hold}s` : null].filter(Boolean);
     out.push(`- **${ln.who}**（${ln.action}）：「${ln.text}」　\`${tags.join('・')}\``);
     // 字幕與送 TTS 的文字不同時要標出來，方便校對唸法
-    if (speechText(ln.text) !== ln.text) out.push(`  - 配音唸法：${speechText(ln.text)}`);
+    const spoken = ln.say ?? speechText(ln.text);
+    if (spoken !== ln.text) out.push(`  - 配音唸法：${spoken}`);
     if (ln.tone || ln.lead) out.push(`  - 配音語氣：${[ln.tone, ln.lead].filter(Boolean).join(' ')}`);
   }
   out.push('');

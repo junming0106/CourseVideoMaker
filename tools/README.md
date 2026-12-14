@@ -259,6 +259,18 @@ node ../../../tools/qc/verify-output.mjs ../output/grade1-3.mp4
 | 純音樂停頓 | 比人聲低 ≥ 12 dB |
 | 抽 8 格 | 存到 `output/verify-frames/`，章節卡與紅框仍需人目視 |
 
+人聲與停頓的取樣點讀 `index.html` 的實際語音位置（量法在 `lib/loudness.mjs`），所以要在這門課 build 之後、別門課 build 之前跑。
+
+### `fix-loudness.mjs` — 渲染後補音量
+
+```bash
+node ../../../tools/produce/fix-loudness.mjs ../output/grade4.mp4
+```
+
+hyperframes 渲染時會把整條混音壓低約 2.3 dB，人聲會掉到 −20 dB 上下。這支量出成品的人聲，
+補增益到 −18 dB（加 limiter 防破音），畫面直接複製、只重編音軌，幾分鐘就好。差不到 0.3 dB 就不動，重跑不會重複加。
+`run-pipeline` 的 `loudness` 階段就是跑這支。
+
 ---
 
 ## lib
@@ -318,7 +330,7 @@ node ../../../tools/run-pipeline.mjs --to lint    # 跑到檢查就停，渲染�
 node ../../../tools/run-pipeline.mjs --from build # 從某一步接著跑
 ```
 
-階段：`voice → build → audio → lint → render → verify`。
+階段：`voice → build → audio → lint → render → loudness → verify`。
 
 配音跑完會**比對句數**：三個角色的 `voice-durations-*.json` 少任何一句就中止，
 因為往下跑會做出「字幕對不上聲音」的影片。再跑一次只會補缺的那幾句。

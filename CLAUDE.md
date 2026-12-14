@@ -20,7 +20,7 @@
 **② 執行順序是硬依賴，不能顛倒。**
 
 ```text
-改台詞 → gen-voice → build-composition → mk-audio-bed → lint → render
+改台詞 → gen-voice → build-composition → mk-audio-bed → lint → render → fix-loudness
 ```
 
 - `gen-voice` 必須早於 `build`：build 要讀實際語音長度排時間軸，顛倒會退回字數估算，字幕跟聲音對不上
