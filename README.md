@@ -33,17 +33,18 @@ cp .env.example .env    # 預設填 voaiAPI；備案 Gemini 填 GEMINI_API_KEY �
 # ① 先看看這份教案在教什麼（不會動到任何東西）
 node tools/analyze/prep-course.mjs ~/Downloads/2A6.pptx --summary-only
 
-# ② 正式開課：建骨架、抽素材、產生逐頁摘要
+# ② 正式開課：建骨架、抽素材、產生逐頁摘要（第一次用先 cd hyperframes-project && npm ci 裝好鎖定版渲染器）
 node tools/analyze/prep-course.mjs ~/Downloads/2A6.pptx
 
 # ③ 讀 lessons/2A6/scripts/教案摘要.md，寫講稿與版面
-#    照著 lessons/_reference-2A1/scripts/ 那份改，不要從零寫（現行標準；2A4／2A5 是更早的做法）
+#    版面碼是 prep-course 產生的範本，只要寫各段畫面（時間軸、角色、對話框都在 tools/lib/timeline.mjs）
 #    這一步是設計，交給人或 Claude 判斷——腳本生不出來
 
 # ④ 一路跑到 MP4
 cd lessons/2A6/scripts
 node ../../../tools/run-pipeline.mjs --dry     # 先估 TTS 配額
-node ../../../tools/run-pipeline.mjs           # 確認後全跑（約 20 分鐘）
+node ../../../tools/run-pipeline.mjs --preview s12   # 3 分鐘短預覽給使用者確認（草稿畫質）
+node ../../../tools/run-pipeline.mjs --from build     # 確認後渲染整支（25 分鐘的片約 15 分鐘）
 ```
 
 或直接跟 Claude 說：**「幫我把 ~/Downloads/2A6.pptx 做成三年級的教學影片」**——
@@ -69,7 +70,7 @@ tools/                 腳本，依用途分三層（每層都能單獨用，見
     ├── visual-style.md           組畫面前必讀：三層版面、手繪風格、字卡收斂、等待鬧鐘、背景音樂
     └── agent-orchestration.md    開工前必讀：哪些開 Agent、閘門怎麼判
 
-hyperframes-project/   動畫渲染專案（index.html 由各課的 build-composition.mjs 產生）
+hyperframes-project/   動畫渲染專案（各課母帶在 .courses/<slug>/，由 build-composition.mjs 產生，互不覆蓋）
 └── assets/            共用素材
     ├── characters/          Cooper／Cora／Max 共 16 組動作（v3_Anchored，已修掉 Cora 跳動）
     │                        每組含 keyframes + timing.json + alpha webm
@@ -77,14 +78,12 @@ hyperframes-project/   動畫渲染專案（index.html 由各課的 build-compos
     ├── scratch角色素材/      Scratch 官方角色（338 個，每個一個資料夾裝造型）
     ├── scratch背景素材/      Scratch 官方背景（86 張）
     ├── sfx/                 音效（pop／ding／swoosh／tick／magic／question／click）
-    └── opening.mp4          片頭 10 秒（1920x1080 / 30fps / 含原音，intro-project 的成品）
+    ├── acle-opening.mp4     片頭／片尾 10 秒（ACLE 開頭影片，產線現在用這支）
+    └── opening.mp4          舊片頭 10 秒（intro-project 的成品）
 
 intro-project/         片頭動畫的獨立 hyperframes 專案，要改片頭或剪短就在這裡重渲染
 
 lessons/
-├── _reference-2A1/    ★ 現行標準：會走路的雪人（約 25 分鐘，手繪教室風），新課照著改
-├── _reference-2A5/    舊範例：貓抓老鼠（23分57秒），版面是更早的做法
-├── _reference-2A4/    ★ 踩坑範例：CodeBrainy 實拍、變數名積木、低解析素材
 └── <slug>/            每門課一個資料夾
 
 PIPELINE.md            完整流程、指令、閘門、平行策略、踩過的坑

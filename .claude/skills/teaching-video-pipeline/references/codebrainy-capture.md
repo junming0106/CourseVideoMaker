@@ -116,7 +116,7 @@ hyperframes-project/assets/<slug>/steps/<檔名.jpg>   1620×911、JPEG q88
 整張編輯器塞進 1000px 寬的卡片後，積木字高只剩約 10px，學生根本看不到。
 **與其加紅框框一小塊，不如先裁再放大**——同一張卡片就能塞下清楚的積木。
 
-參考 `lessons/_reference-2A4/scripts/crop-regions.py`，區域用佔整張的百分比 `[x, y, w, h]`：
+參考 2A4 的 `crop-regions.py`（`git show f425ad6:lessons/_reference-2A4/scripts/crop-regions.py`），區域用佔整張的百分比 `[x, y, w, h]`：
 
 ```python
 PALETTE = [0, 6, 30, 86]     # 左側積木分類 + 積木清單

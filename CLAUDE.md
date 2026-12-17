@@ -8,7 +8,10 @@
 2. `.claude/skills/teaching-video-pipeline/references/teaching-rhythm.md` — **寫講稿前**：段落切分、提問四拍法則
 3. `.claude/skills/teaching-video-pipeline/references/visual-style.md` — **組畫面前**：三層版面、手繪風格、字卡收斂、等待鬧鐘、背景音樂、檢查流程
 3. `.claude/skills/teaching-video-pipeline/references/agent-orchestration.md` — **開工前**：哪些開 Agent、閘門怎麼判
+4. `.claude/skills/teaching-video-pipeline/references/composition-rules.md` — **寫 `build-composition.mjs` 時**：程式截圖、角色素材、章節卡、圈選、複習題、積木尺寸
+4. `.claude/skills/teaching-video-pipeline/references/voice.md` — **寫講稿／改台詞前**：字幕與語音分開、配音流程與額度
 4. `.claude/skills/teaching-video-pipeline/references/codebrainy-capture.md` — **要實機截圖補素材時**：CodeBrainy 練習場操作 runbook
+4. `.claude/skills/teaching-video-pipeline/references/character-sheets.md` — **新增或重做角色動作時**：ChatGPT 動作表 prompt 與匯入流程
 5. `PIPELINE.md` — 執行時：各階段指令與踩過的坑
 6. `tools/README.md` — 每支腳本能不能單獨用、吃什麼吐什麼
 
@@ -41,7 +44,7 @@ commit 前先看 `.env.example` 每個值是不是空的。2A1 發生過 `.env.e
 build 要自己算並檢查，不能只看台詞。其他同類：預估渲染／配音時間、預估片長，一律先量測再講。
 
 **⑥ 給使用者看之前，先自己抽格看過，再渲染 3 分鐘短預覽，最後才渲染整支。**
-整支 25 分鐘在這台機器要一個多小時。版面規則（全部在黑板內、三層不重疊、字卡 3 色、等待只在重大問題）見 `references/visual-style.md`。
+整支 25 分鐘在這台機器（M3 Pro）約 15 分鐘，短預覽用 `run-pipeline.mjs --preview <段落id>`。版面規則（全部在黑板內、三層不重疊、字卡 3 色、等待只在重大問題）見 `references/visual-style.md`。
 
 ## 兩個閘門
 
@@ -62,7 +65,7 @@ build 要自己算並檢查，不能只看台詞。其他同類：預估渲染�
 //  ↑ 角色動畫      ↑ 表情動作           ↑ 字幕內容             ↑ 講完停幾秒
 ```
 
-改它就重跑產線，不要手動去改十個地方。`grade1-3.md` 是產物，不要手改。
+改它就重跑產線，不要手動去改十個地方。`grade3-7.md` 是產物，不要手改。
 
 ## 共用腳本的執行位置
 

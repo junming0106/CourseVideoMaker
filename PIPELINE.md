@@ -1,11 +1,11 @@
 # 教學影片產線
 
 從教案到 MP4 的完整流程、指令、閘門與平行策略。
-以 `lessons/_reference-2A5`（貓抓老鼠，23 分 57 秒）為基準整理——那門課的講稿與版面就在包裡，新課照著改。
+以 2A5（貓抓老鼠，23 分 57 秒）為基準整理。參考範例課已移出工作目錄，原始碼用 `git show f425ad6:lessons/_reference-2A5/scripts/<檔名>` 取回。
 
 > 底下是**每一階段在做什麼**。實際執行時，④~⑧ 用 `tools/run-pipeline.mjs` 一行跑完就好：
 > `cd lessons/<slug>/scripts && node ../../../tools/run-pipeline.mjs`
-> 順序是硬依賴，那支已經寫死了，不會跑錯。
+> 順序是硬依賴，那支已經寫死了，不會跑錯。下面各階段的單獨指令只在除錯時用。
 
 ---
 
@@ -53,6 +53,8 @@ node tools/analyze/prep-course.mjs <教案.pptx> [slug]
 #   → scripts/course.json、script-data.mjs（骨架）
 #   → hyperframes-project/assets/<slug>/raw/（教案裡所有圖片與影片）
 
+#   → scripts/build-composition.mjs（範本，時間軸／角色／對話框都交給 tools/lib/timeline.mjs）
+
 # 只想先看看這份教案在教什麼，什麼都不要建：
 node tools/analyze/prep-course.mjs <教案.pptx> --summary-only
 ```
@@ -74,7 +76,7 @@ node tools/analyze/prep-course.mjs <教案.pptx> --summary-only
 
 ```bash
 cd lessons/<slug>/scripts
-node ../../../tools/produce/gen-script-md.mjs grade1-3.md   # 產出可讀講稿
+node ../../../tools/produce/gen-script-md.mjs grade3-7.md   # 產出可讀講稿
 python3 ../../../tools/qc/check-questions.py           # 提問收尾複查（機器可驗的部分）
 ```
 
@@ -101,13 +103,11 @@ for w in Cooper Max Cora; do node ../../../tools/produce/gen-voice.mjs $w; done
 ### ⑤ 組建
 
 ```bash
-node build-composition.mjs ../../../hyperframes-project/index.html
-python3 ../../../tools/produce/mk-audio-bed.py
-cd ../../../hyperframes-project && npx hyperframes lint .    # 需 0 error
+node ../../../tools/run-pipeline.mjs --from build --to lint   # build → 音樂床 → lint（需 0 error）
 ```
 
-> `build-composition.mjs` 是**課程專屬**的，每門課一份，從 `lessons/_reference-2A5/scripts/` 那份改。
-> 它會整份覆寫 `hyperframes-project/index.html`——同時只能有一門課的母帶在裡面。
+> `build-composition.mjs` 是**課程專屬**的，但只寫畫面（`V` 與 `customJS`）；時間軸、角色、對話框、鬧鐘、音效都在 `tools/lib/timeline.mjs`。
+> 母帶寫進 `hyperframes-project/.courses/<slug>/index.html`，每門課一份，別門課 build 不會蓋掉。
 
 ### ⑥ 閘門：抽影格檢查
 
@@ -118,20 +118,21 @@ node ../../../tools/qc/check-frames.mjs
 自動找出每個紅框的淡入時間，各截一格存到 `output/frame-check/`，人或 Agent 逐張確認「框有沒有標到重點」。
 
 > 2A5 這關抓到 3 個真錯誤：紅框指向空白處、沒指到目標、被對話框遮住。
-> 在 render 之前跑，改完重建即可，不用重跑 18 分鐘的渲染。
+> 在 render 之前跑，改完重建即可，不用重跑渲染。
 
 ### ⑦ 渲染
 
 ```bash
-cd hyperframes-project && npm run render     # 23 分鐘的片約需 18 分鐘
+node ../../../tools/run-pipeline.mjs --preview <段落id>   # 先出 3 分鐘短預覽給使用者看（草稿畫質）
+node ../../../tools/run-pipeline.mjs --from build          # 方向確認後，不帶 --preview 從 build 重跑整支
 ```
 
-輸出在 `hyperframes-project/renders/*.mp4`，完成後複製到 `lessons/<slug>/output/`。
+輸出直接寫到 `lessons/<slug>/output/<講稿名>.mp4`（預覽是 `-preview.mp4`）。實測速度見下方「渲染速度」。
 
 ### ⑧ 成品抽驗
 
 ```bash
-node ../../../tools/qc/verify-output.mjs ../output/grade1-3.mp4
+node ../../../tools/qc/verify-output.mjs ../output/grade3-7.mp4
 ```
 
 時長對不對得上時間軸、有沒有破音、人聲夠不夠亮、停頓時音樂有沒有壓低，
@@ -159,11 +160,11 @@ node ../../../tools/qc/verify-output.mjs ../output/grade1-3.mp4
 |---|---|
 | 素材的三條線 | 拍操作截圖／裁程式碼圖／檢查角色素材 |
 | 檢查閘門 | lint ∥ 提問複查 ∥ 影格檢查分段 |
-| **不同課程** | 2A5、2A6、2A7 各一條產線，完全獨立 ← 效益最大 |
+| **不同課程** | A 課渲染 ∥ B 課寫稿／配音／build／抽格（母帶在各自的 `.courses/<slug>/`）← 效益最大 |
 
 > ⚠️ **三個角色的配音「不要」平行**（2A4 修正）。
 > 它們的**寫入目標**確實不衝突（各寫各的 `voice-durations-<角色>.json`），
-> 但每個 `gen-voice.mjs` 內部併發 4 條，三個一起就是 **12 條打向 Gemini API**。
+> 但每個 `gen-voice.mjs` 內部併發 4 條，三個一起就是 **12 條打向 TTS API**。
 > 2A4 實測 311 句掉了 52 句。改成串行：
 > `for w in Cooper Max Cora; do node ../../../tools/produce/gen-voice.mjs $w; done`
 
@@ -173,7 +174,8 @@ node ../../../tools/qc/verify-output.mjs ../output/grade1-3.mp4
 - **操作截圖內部**：是一條連續的狀態流（先刪角色才能加貓、先加貓才能寫貓的程式），拆給兩個 Agent 只會打架
 - **寫稿本身**：分章節給不同 Agent 會讓角色語氣飄、紅框關鍵字撞、前後呼應斷
 
-**跟渲染同時做的應該是「下一堂課的前段」**，不是這堂課的檢查——檢查是閘門，發現問題就要重跑渲染。
+**跟渲染同時做的應該是「下一堂課」**（寫稿、配音、build、抽格都可以，母帶各課一份不會互蓋），
+不是這堂課的檢查——檢查是閘門，發現問題就要重跑渲染。兩支渲染不要同時跑：搶同一顆 CPU，總時間不會變短。
 
 ---
 
@@ -215,8 +217,8 @@ node ../../../tools/qc/verify-output.mjs ../output/grade1-3.mp4
 | `produce/measure-code.py` | 共用 | 從程式碼圖量出紅框百分比座標 |
 | `produce/mk-click-sfx.py` | 共用 | 產生滑鼠點擊音效 |
 | `qc/check-questions.py` | 共用 | 找出有停頓卻沒收尾的提問 |
-| `qc/check-frames.mjs` | 共用 | 抽出每個紅框那一格供檢查 |
-| `qc/check-boxes.py` | 共用 | 紅框畫回原圖＋疊網格，**渲染前**確認座標有沒有對準 |
+| `qc/check-frames.mjs` | 共用 | 抽出每個圈選／箭頭（`circle`／`arrow`／`underline`）出現的那一格供檢查 |
+| `qc/check-boxes.py` | 共用 | 紅框畫回原圖＋疊網格（**只支援舊版 `hl()` 紅框**；手繪圈選改看 check-frames） |
 | `qc/verify-output.mjs` | 共用 | 成品抽驗（時長／音量／抽格） |
 
 > **新增課程不要整包複製腳本**。2A4 複製了一份，結果修好的缺檔保護沒回流到 2A5——
@@ -247,7 +249,7 @@ composition 每多一個長音訊元素，載入就會超過框架的 10 秒上�
 ### 2A4 新增的坑
 
 **配音掉句是「靜默」的，不會印失敗**
-三角色併發（12 條）打 TTS API（當時是 voai，現已改 Gemini），2A4 掉了 52/311 句，`重試 3 次` 一次都沒觸發、`失敗` 一行都沒印——
+三角色併發（12 條）打 TTS API（現行預設是 voai，備案 Gemini），2A4 掉了 52/311 句，`重試 3 次` 一次都沒觸發、`失敗` 一行都沒印——
 是進程直接崩在後面的轉 m4a 迴圈（`ffmpeg` 找不到那幾個缺的 wav）。
 崩掉的代價是 `voice-durations-<角色>.json` 整個寫不出來，前面幾百句的配額形同白花。
 **轉檔前一定要擋缺檔**：`existsSync(wav) && statSync(wav).size >= 1024`，缺的收集起來最後報出來並 `process.exitCode = 1`。
@@ -330,10 +332,9 @@ clip 播完就消失，露出底下的白卡。2A1 的成品影片只有 3.78 �
 `fx.mjs` 補了 `countdown3` / `countdown2`，段落組裝時依 `hold` 秒數自動掛上去，
 但 `quiz` 段落要跳過——那裡的畫面已經自己畫了一個。
 
-**這台機器的渲染基準**
+**舊機器的渲染基準（已換機，僅供對照）**
 i5-13420H / 7.6 GB RAM / Intel 內顯：21 分鐘的片、38,064 格，
-`low-memory-mode`（固定 1 worker）下約 54 分鐘，逐格擷取佔 91%。
-記憶體不足會強制單 worker，這是主要的速度差異來源。
+`low-memory-mode`（固定 1 worker）下約 54 分鐘，逐格擷取佔 91%。現行數字見下方「渲染速度」。
 
 ### 2A1 第二輪修正（使用者回報後才發現的）
 
@@ -356,9 +357,9 @@ lint 不會擋（它是合法的文字節點）、渲染照跑。
 最穩的是直接畫一個「圓弧 + 箭頭尖」的 SVG，整個旋轉。
 
 **片尾也要放片頭動畫**
-`opening.mp4` 不是只放開頭。片尾再放一次收得住，而且它有原音，
-背景音樂要在它開始前先壓到 0.22、結束前再淡到 0。
-時間軸要分成 `CONTENT`（講稿內容結束）與 `TOTAL`（含片尾），不要混用。
+片頭影片（現在是 `assets/acle-opening.mp4`）不是只放開頭。片尾再放一次收得住，而且它有原音，
+背景音樂在片頭期間壓到 0、內容結束前淡到 0。`timeline.mjs` 已經自動處理：
+時間軸分成 `OUTRO_AT`（講稿內容結束）與 `TOTAL`（含片尾），不要混用。
 
 ---
 
@@ -375,3 +376,25 @@ lint 不會擋（它是合法的文字節點）、渲染照跑。
 - **學習目標開口秒數要在 build 算**，段落間 LEAD＋TAIL 每段多 1.6 秒。
 - **預覽用 `UNTIL_SEG=<段落id>`**，不要一次渲染整支。
 - 素材路徑 `assets/scratch角色素材/scratch角色素材/<資料夾>/`（多一層同名目錄），寫錯只會印一行 404。
+
+---
+
+## 渲染速度（2026-12-16，M3 Pro 11 核／18 GB，hyperframes 0.7.90）
+
+用 2A1 前 8 段（2 分 44 秒、4,911 格、46 句語音）實測，同一份 composition：
+
+| 設定 | 總時間 | 逐格擷取 | 編碼 | 檔案 |
+|---|---|---|---|---|
+| 舊產線（不指定 workers → 自動只開 4） | 121 秒 | 66 秒 | 31 秒 | 25.5 MB |
+| `--workers 6` | 98 秒 | 57 秒 | 29 秒 | 25.5 MB |
+| `--workers 8` | 97 秒 | 56 秒 | 30 秒 | 25.5 MB |
+| `--workers 8 --quality draft` | 83 秒 | 49 秒 | 23 秒 | 17.0 MB |
+
+- **6 個 worker 就到頂**（8 個沒有更快），所以 `run-pipeline` 固定 `--workers 6`，比舊產線快約 20%。
+- `--quality draft` 再快約 15%，同一格放大比對字幕、線條看不出差別 → 只給 `--preview` 用，正式片仍用 standard。
+- 換算整支 25 分鐘（約 46,000 格）的影格部分：standard 約 15 分鐘、draft 約 13 分鐘。這是線性外推，**還沒整支實測**；
+  400 句語音的混音時間不在這個比例裡（2A1 舊機器上混音要十幾分鐘），整支實測後再更新這裡。
+- `fast capture`（drawElementImage，官方說快 2 倍）在這套版面**用不上**：多 worker 時預設關閉，
+  單 worker 時又因為手繪紙卡的 `filter: drop-shadow` 自動退回截圖模式。要用得先把 drop-shadow 換成 box-shadow，
+  但那會改掉手繪外觀，沒做。
+- 舊機器那 54 分鐘的主因是 `low-memory-mode`（≤ 8 GB 自動開、固定 1 worker），這台 18 GB 不會觸發。
