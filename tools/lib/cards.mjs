@@ -81,7 +81,8 @@ export const hi = (text, opt = {}) => {
   const c = color.startsWith('#') || color.startsWith('rgb') ? color : HL[color];
   if (!c) throw new Error(`未知的關鍵字色：${color}\n可用：${Object.keys(HL).join('、')}，或直接給 #色碼`);
   const st = stroke ? `-webkit-text-stroke:${stroke}px #fff;paint-order:stroke fill;` : '';
-  return `<em class="fxhi" style="color:${c};font-size:${scale}em;font-weight:${weight};${st}">${text}</em>`;
+  // 改：螢光筆底跟著外層字卡進場由左往右刷（data-fxi，見 fx.mjs）
+  return `<em class="fxhi" data-fxi="sweepbg" data-fxi-at="0.4" style="color:${c};font-size:${scale}em;font-weight:${weight};${st}">${text}</em>`;
 };
 
 /** 六種語意色。tone 決定「這句話是什麼性質」，不是隨便挑好看的。 */

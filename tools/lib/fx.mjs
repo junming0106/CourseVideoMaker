@@ -228,6 +228,28 @@ export const fxRuntimeJS = () => {
         else tl.to(el, { ...d.to }, at);
         if (d.then) tl.to(el, { ...d.then.vars }, at + d.then.at);
       });
+      // 新增：內部動畫——外層 [data-fx] 進場後，裡面標了 data-fxi 的部位接著動（字卡、圖案都能重複套用）
+      //   draw    SVG 線條一筆畫出來（打勾、燈泡、問號描邊；要加 pathLength="1000"）
+      //   sweep   由左往右刷出來（螢光筆色塊、字卡色塊）
+      //   sweepbg 背景由左往右刷（句內 hi() 的螢光筆底，字本身不動）
+      //   pop     彈出來（圓點、小圓章）
+      //   spin    轉一圈彈出來（星星）
+      // data-fxi-at：相對外層進場的延遲秒數，預設 0.3
+      const FXI = {
+        // opacity 從 0 開始是為了藏住圓頭線帽：dashoffset 1000 時起點還會露出一顆小圓點
+        draw:    [{ strokeDasharray: '1000 1000', strokeDashoffset: 1000, opacity: 0 }, { strokeDashoffset: 0, opacity: 1, duration: 0.45, ease: 'power2.inOut' }],
+        sweep:   [{ clipPath: 'inset(0% 100% 0% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.45, ease: 'power2.out' }],
+        sweepbg: [{ backgroundSize: '0% 100%' }, { backgroundSize: '100% 100%', duration: 0.45, ease: 'power2.out' }],
+        pop:     [{ scale: 0, transformOrigin: '50% 50%' }, { scale: 1, duration: 0.35, ease: 'back.out(2.5)' }],
+        spin:    [{ scale: 0, rotation: -180, transformOrigin: '50% 50%' }, { scale: 1, rotation: 0, duration: 0.5, ease: 'back.out(2)' }],
+      };
+      document.querySelectorAll('[data-fxi]').forEach((el) => {
+        const host = el.parentElement.closest('[data-fx]');
+        const d = FXI[el.dataset.fxi];
+        if (!host || !d) { console.warn('fxi 找不到外層 data-fx 或效果：' + el.dataset.fxi); return; }
+        const at = parseFloat(host.closest('.clip').dataset.start) + parseFloat(host.dataset.at) + parseFloat(el.dataset.fxiAt ?? '0.3');
+        tl.fromTo(el, { ...d[0] }, { ...d[1] }, at);
+      });
       // 離場：跑在進場之後，讓同一個元素能先進場、停一段、再離場
       document.querySelectorAll('[data-fxout]').forEach((el) => {
         const seg = el.closest('.clip');
