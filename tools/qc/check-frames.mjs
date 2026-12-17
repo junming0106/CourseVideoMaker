@@ -1,8 +1,8 @@
-// 抽出「每個紅框出現的那一格」存成圖片，供人或審核 Agent 檢查框有沒有標到重點。
+// 抽出「每個圈選／箭頭（circle／arrow／underline）出現的那一格」存成圖片，供人或審核 Agent 檢查框有沒有標到重點。
 //
-// 為什麼要這支：紅框只在它出現的那 0.5~3 秒有意義，
+// 為什麼要這支：圈選只在它出現的那 0.5~3 秒有意義，
 // 整支片渲染出來有四萬多張影格，逐張看不切實際；
-// 但只抽紅框那幾格，這次就抓到 3 個真錯誤（指向空白、沒指到目標、被對話框遮住）。
+// 但只抽圈選那幾格，這次就抓到 3 個真錯誤（指向空白、沒指到目標、被對話框遮住）。
 // 而且是在 render 之前跑，改完重建即可，不用重跑 18 分鐘的渲染。
 //
 // 用法：node check-frames.mjs [輸出目錄]
@@ -15,7 +15,7 @@
 // - 一次只顯示一個段落的 clip：直接開 index.html 沒有框架的 runtime，
 //   所有段落會疊在一起，看到的會是最後一段
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
@@ -28,13 +28,15 @@ const PROJ = join(HERE, '../../../hyperframes-project');
 const OUT = process.argv[2] ?? join(HERE, '../output/frame-check');
 
 // ── 1. 找出紅框與它們所屬的段落 ────────────────────────────────
-const html = readFileSync(join(PROJ, 'index.html'), 'utf-8');
+// 讀這門課自己的母帶 .courses/<slug>/index.html（別門課 build 不會蓋掉）；舊課還沒有母帶就退回根目錄 index.html
+const SRC = existsSync(join(PROJ, '.courses', cfg.slug, 'index.html')) ? join('.courses', cfg.slug, 'index.html') : 'index.html';
+const html = readFileSync(join(PROJ, SRC), 'utf-8');
 
-// index.html 全產線共用一份，別門課建過就會被換掉。
-// 不驗的話這一關會安靜地去檢查別門課的紅框，然後回報「全部 OK」。
-const stamped = html.slice(0, 120).match(/^<!-- course: ([\w-]+) -->/)?.[1];
+// 退回 index.html 時它可能是別門課的；不驗的話這一關會安靜地去檢查別門課的紅框，然後回報「全部 OK」。
+// 戳記在 doctype 的下一行，不能用 ^ 錨定（以前這樣寫，戳記永遠對不到、檢查形同虛設）
+const stamped = html.slice(0, 200).match(/<!-- course: ([\w-]+) -->/)?.[1];
 if (stamped && stamped !== cfg.slug) {
-  console.error(`✗ index.html 現在是「${stamped}」這門課的，不是「${cfg.slug}」`);
+  console.error(`✗ ${SRC} 現在是「${stamped}」這門課的，不是「${cfg.slug}」`);
   console.error('  先在這門課的 scripts/ 底下跑 run-pipeline.mjs --from build --to build 重建');
   process.exit(1);
 }
@@ -43,41 +45,21 @@ if (stamped && stamped !== cfg.slug) {
 // 寫死會變成「換一門課就靜默截到全黑畫面」。
 const TL_ID = html.match(/window\.__timelines\['([^']+)'\]/)?.[1];
 if (!TL_ID) {
-  console.error('index.html 裡找不到 window.__timelines[...]，先跑 build-composition.mjs');
+  console.error(`${SRC} 裡找不到 window.__timelines[...]，先跑 build-composition.mjs`);
   process.exit(1);
 }
 
-// 主軌（track 1）的段落，用來判斷每個紅框屬於哪一段
-const segs = [...html.matchAll(
-  /<div id="([\w-]+)" class="clip" data-start="([\d.]+)" data-duration="([\d.]+)" data-track-index="1"/g,
-)].map((m) => ({ id: m[1], start: +m[2], dur: +m[3] }));
-
-// 紅框的淡入時間
-const marks = [...html.matchAll(
-  /#(mk\d+)',\{autoAlpha:0,scale:1\.4\},\{[^}]*\},([\d.]+)\)/g,
-)].map((m) => ({ id: m[1], at: +m[2] }));
-
-const shots = marks.map((mk) => {
-  const seg = segs.find((s) => mk.at >= s.start && mk.at <= s.start + s.dur);
-  // +0.8 秒：紅框的彈入動畫要 0.4 秒，太早截會拍到還在放大的中途
-  return { ...mk, seg: seg?.id ?? 'unknown', t: +(mk.at + 0.8).toFixed(2) };
-});
-
-if (!shots.length) {
-  console.error('找不到任何紅框，先跑 build-composition.mjs');
-  process.exit(1);
-}
-console.log(`找到 ${shots.length} 個紅框，分佈在 ${new Set(shots.map((s) => s.seg)).size} 個段落`);
+// （圈選／箭頭的位置與時間改到瀏覽器載入後才讀，見第 4 步）
 
 // ── 2. 產生一份「拿掉聲音」的檢查用 HTML ──────────────────────
-const CHECK_DIR = join(PROJ, '.frame-check');
+const CHECK_DIR = join(PROJ, '.frame-check', cfg.slug);   // 每門課一個子目錄，兩門課同時檢查才不會互刪
 rmSync(CHECK_DIR, { recursive: true, force: true });
 mkdirSync(CHECK_DIR, { recursive: true });
 const stripped = html
   .replace(/<audio\b[^>]*><\/audio>/g, '')
   .replace(/<audio\b[^>]*\/?>/g, '');
 // 放在專案根目錄下的子資料夾，assets/ 的相對路徑要往上一層
-writeFileSync(join(CHECK_DIR, 'index.html'), stripped.replaceAll('assets/', '../assets/'));
+writeFileSync(join(CHECK_DIR, 'index.html'), stripped.replaceAll('assets/', '../../assets/'));
 
 // ── 3. 開瀏覽器（CDP，不用 puppeteer）─────────────────────────
 const chromeGlob = join(homedir(), '.cache/hyperframes/chrome/chrome-headless-shell/*/chrome-headless-shell-*/chrome-headless-shell');
@@ -138,7 +120,32 @@ for (let i = 0; i < 40; i++) {
   await new Promise((r) => setTimeout(r, 500));
 }
 
-// ── 4. 逐個紅框截圖 ───────────────────────────────────────────
+// ── 4. 找出圈選／箭頭並逐個截圖 ──────────────────────────────
+// 修改：原本用 regex 比對舊版 hl() 的 #mkN 紅框，現行版面改用 tools/lib/pointers.mjs 的
+// circle()／underline()（.fxptr-svg 內帶 data-fx）與 arrow()（.fxptr-arrow），
+// 時間是相對所屬 clip 的 data-at，跟 fx 執行期的算法一致。
+const marks = await evaluate(`[...document.querySelectorAll('.fxptr-svg [data-fx], .fxptr-arrow[data-fx]')].map((el, i) => {
+  const clip = el.closest('.clip');
+  const seg = el.closest('.clip[data-track-index="1"]') ?? clip;
+  return {
+    id: el.id || ({ ellipse: 'circle', path: 'underline' }[el.tagName.toLowerCase()] ?? 'arrow') + String(i + 1).padStart(2, '0'),
+    seg: seg?.id ?? 'unknown',
+    at: parseFloat(clip?.dataset.start ?? 0) + parseFloat(el.dataset.at),
+  };
+})`) ?? [];
+
+// +0.8 秒：圈選的描線動畫要 0.6 秒，太早截會拍到畫到一半
+const shots = marks.map((mk) => ({ ...mk, t: +(mk.at + 0.8).toFixed(2) }));
+
+if (!shots.length) {
+  console.error('找不到任何圈選或箭頭（arrow／circle／underline），先跑 build-composition.mjs');
+  ws.close();
+  chrome.kill();
+  rmSync(CHECK_DIR, { recursive: true, force: true });
+  process.exit(1);
+}
+console.log(`找到 ${shots.length} 個圈選／箭頭，分佈在 ${new Set(shots.map((s) => s.seg)).size} 個段落`);
+
 mkdirSync(OUT, { recursive: true });
 for (const s of shots) {
   await evaluate(`(() => {

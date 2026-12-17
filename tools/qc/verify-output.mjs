@@ -7,7 +7,7 @@
 //   2. 全片峰值 ≤ 0 dBFS（破音）
 //   3. 人聲平均 -15~-19 dB
 //   4. 純音樂停頓比人聲低 ≥12 dB（取樣點挑「沒有音效的空檔」，挑到倒數計時會誤判）
-//   3、4 的量法在 lib/loudness.mjs（讀 index.html 的實際語音位置，要在 build 之後、別門課 build 之前跑）
+//   3、4 的量法在 lib/loudness.mjs（讀這門課母帶 .courses/<slug>/index.html 的實際語音位置）
 //   5. 抽 8 格存檔供人目視
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
@@ -38,7 +38,7 @@ ok(peak <= 0, `全片峰值 ${peak} dBFS ≤ 0（未破音）`);
 // --- 3~4. 人聲 vs 純音樂停頓（量法見 lib/loudness.mjs） ---
 const clips = voiceClips();
 if (!clips) {
-  console.log('  ⚠ index.html 不是這門課的或找不到語音，跳過人聲／停頓檢查——跑一次 --from build 再驗');
+  console.log('  ⚠ 找不到這門課的母帶或語音，跳過人聲／停頓檢查——跑一次 --from build 再驗');
 } else {
   const v = measureVoice(F, clips);
   ok(v.db >= -19 && v.db <= -15, `人聲平均 ${v.db.toFixed(1)} dB（目標 -15~-19，取 ${v.n} 句）`);

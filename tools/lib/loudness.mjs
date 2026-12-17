@@ -1,9 +1,9 @@
 // 量成品的人聲與純音樂停頓音量。verify-output（判定）與 fix-loudness（補增益）共用，兩邊量法才會一致。
 //
-// 取樣點直接讀 build 產生的 index.html 裡每句語音的 data-start／data-duration。
+// 取樣點直接讀 build 產生的 .courses/<slug>/index.html（這門課的母帶）裡每句語音的 data-start／data-duration。
 // 以前是從講稿用寫死的片頭／段落緩衝重算，版面一改（片頭 10 秒、手繪風的段落間距）就整串偏掉，
 // 2A2 量到講話的地方當停頓，回報「停頓比人聲大聲」——實際停頓比人聲低 11.5 dB。
-// 所以要在 build 之後、別門課 build 之前跑。
+// 母帶每門課一份，別門課 build 不會蓋掉它。
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { cfg, here, proj } from './course.mjs';
@@ -21,9 +21,10 @@ const r2 = (n) => Math.round(n * 100) / 100;
 const powAvg = (dbs) => 10 * Math.log10(dbs.reduce((a, d) => a + 10 ** (d / 10), 0) / dbs.length);
 const spread = (arr, n) => arr.length <= n ? arr : Array.from({ length: n }, (_, i) => arr[Math.floor((i + 0.5) * arr.length / n)]);
 
-// index.html 裡這門課的語音位置；不是這門課的（或還沒 build）就回 null
+// 這門課母帶（.courses/<slug>/index.html，舊課退回根目錄 index.html）裡的語音位置；不是這門課的（或還沒 build）就回 null
 export const voiceClips = () => {
-  const INDEX = proj('index.html');
+  const own = proj('.courses', cfg.slug, 'index.html');
+  const INDEX = existsSync(own) ? own : proj('index.html');
   const html = existsSync(INDEX) ? readFileSync(INDEX, 'utf-8') : '';
   const stamp = html.slice(0, 200).match(/<!-- course: ([\w-]+) -->/)?.[1];
   const clips = [...html.matchAll(/data-start="([\d.]+)"\s+data-duration="([\d.]+)"\s+data-track-index="\d+"\s+src="assets\/[^"]+\/voice\//g)]

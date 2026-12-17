@@ -34,5 +34,7 @@ hyperframes-project/assets/*/
 hyperframes-project/assets/bgm-music.m4a
 hyperframes-project/assets/bgm/
 hyperframes-project/assets/opening.orig.mp4
-# composition 由各課的 build-composition.mjs 整份覆寫，內容屬於當下那門課
-hyperframes-project/index.html
+# composition 由各課的 build-composition.mjs 產生：.courses/<slug>/ 是各課母帶與渲染目錄，index.html 是最近一次 build 的副本
+hyperframes-project/*.html
+hyperframes-project/.courses/
+hyperframes-project/asset-gallery.html

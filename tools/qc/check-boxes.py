@@ -1,4 +1,5 @@
 # 紅框對位檢查：把講稿裡的紅框畫回原始截圖，疊上百分比網格，一眼看出哪幾個沒對準。
+# 只適用舊版 hl() 紅框；現行 guides()／circle() 手繪圈選請用 check-frames.mjs。
 #
 # 為什麼需要這支：紅框座標是「相對圖片的百分比」，用目測設幾乎一定會偏。
 # 2A1 第一版 26 個框全部目測，實際重量發現 14 個要修——其中兩張圖的 4 個框全錯，
@@ -47,6 +48,11 @@ for i, (pos, key) in enumerate(cards):
             (float(a), float(b), float(c), float(d), kw) for a, b, c, d, kw in found)
 
 if not boxes:
+    # 修改：現行手繪版面用 guides()／circle()，座標多半是執行期算出來的，原始碼解析不到；
+    # 這種課改用 check-frames.mjs 直接抽圈選那一格來看
+    if "guides(" in src or "circle(" in src:
+        raise SystemExit("這門課用的是手繪圈選（guides／circle），本支只支援舊版 hl() 紅框。\n"
+                         "改跑 node ../../../tools/qc/check-frames.mjs，逐張看圈選有沒有罩住目標。")
     raise SystemExit("build-composition.mjs 裡找不到 codeCard(...) + hl(...) 的組合")
 
 os.makedirs(OUT, exist_ok=True)

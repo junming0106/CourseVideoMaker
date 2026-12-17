@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""產生影片用的手繪風 SVG：教室黑板背景＋星星／打勾／打叉小圖案。
+"""產生影片用的 SVG：教室黑板背景（手繪風）＋星星／打勾／打叉小圖案（改：現代扁平風）。
 
 筆觸沿用 CodePro 低年級課本（codepro-lower-grade-textbook/scripts/make_illustrations.py）：
 平塗底色＋側光陰影＋排線＋點描紋理＋深咖啡雙筆手抖輪廓。種子固定，重跑會得到相同檔案。
@@ -238,24 +238,34 @@ def cross_poly(cx, cy, arm, thick):
 
 
 # ---------------------------------------------------------------- 小圖案（200×200）
+class Flat:
+    """改：小圖案換成現代扁平風（圓底＋白色圖示），不再用手繪筆觸；跟字卡的答對徽章同一套。"""
+
+    def __init__(self, body):
+        self.body = body
+
+    def svg(self):
+        return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">'
+                '<defs><filter id="sh" x="-20%" y="-20%" width="140%" height="140%">'
+                '<feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#000" flood-opacity=".22"/></filter></defs>'
+                f'{self.body}</svg>\n')
+
+
 def make_star():
-    s = Svg(200, 200, 21)
-    s.shape(star(100, 106, 88), "sun", amp=2.4, sw=5, dots=0.006)
-    s.shape(circle(80, 84, 8), "yellow_pale", outline=False, shade=False, texture=False)
-    return s
+    # 圓角星：同一條路徑描粗邊＋填色，角就會變圓
+    pts = " ".join(f"{x:.1f},{y:.1f}" for x, y in star(100, 104, 80))
+    return Flat(f'<polygon points="{pts}" fill="#FFC531" stroke="#FFC531" stroke-width="18" stroke-linejoin="round" filter="url(#sh)"/>'
+                f'<polygon points="{pts}" fill="#FFD95A" transform="translate(100 104) scale(.62) translate(-100 -104)"/>')
 
 
 def make_tick():
-    s = Svg(200, 200, 22)
-    # 左短右長的粗勾：由外緣頂點依序繞一圈
-    s.shape([(22, 108), (48, 84), (80, 116), (152, 34), (180, 58), (84, 168)], "leaf", amp=2.2, sw=5, dots=0.006)
-    return s
+    return Flat('<circle cx="100" cy="100" r="84" fill="#22C55E" stroke="#fff" stroke-width="10" filter="url(#sh)"/>'
+                '<path d="M58 104l28 28 56-60" fill="none" stroke="#fff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>')
 
 
 def make_cross():
-    s = Svg(200, 200, 23)
-    s.shape(cross_poly(100, 100, 82, 40), "red", amp=2.0, sw=5, dots=0.006)
-    return s
+    return Flat('<circle cx="100" cy="100" r="84" fill="#EF4444" stroke="#fff" stroke-width="10" filter="url(#sh)"/>'
+                '<path d="M68 68l64 64M132 68l-64 64" fill="none" stroke="#fff" stroke-width="20" stroke-linecap="round"/>')
 
 
 # ---------------------------------------------------------------- 教室黑板背景（1920×1080）

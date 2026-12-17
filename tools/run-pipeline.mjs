@@ -5,11 +5,12 @@
 //   node ../../../tools/run-pipeline.mjs --dry      只估配額，不合成、不渲染
 //   node ../../../tools/run-pipeline.mjs --from build   從某一步接著跑
 //   node ../../../tools/run-pipeline.mjs --to lint      跑到某一步就停（渲染前先自己看畫面）
+//   node ../../../tools/run-pipeline.mjs --preview s07  短預覽：只做到段落 s07、草稿畫質，輸出 <講稿名>-preview.mp4
 //
 // 順序是硬依賴，不能亂（gen-voice 要先於 build，mk-audio-bed 要後於 build）。
 // 任何一步失敗就停——後面的步驟吃前面的產物，硬跑下去只會產出對不上的影片。
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cfg, here, proj, loadScript } from './lib/course.mjs';
@@ -18,9 +19,13 @@ const args = process.argv.slice(2);
 const DRY = args.includes('--dry');
 const val = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 
+// 短預覽：build 只做到這一段（UNTIL_SEG）、渲染用草稿畫質；片長不到下限，所以預設停在補音量、不跑成品抽驗
+const PREVIEW = val('--preview');
+if (PREVIEW) process.env.UNTIL_SEG = PREVIEW;
+
 const STAGES = ['voice', 'build', 'audio', 'lint', 'render', 'loudness', 'verify'];
 const from = val('--from') ?? 'voice';
-const to = val('--to') ?? 'verify';
+const to = val('--to') ?? (PREVIEW ? 'loudness' : 'verify');
 if (!STAGES.includes(from) || !STAGES.includes(to)) {
   console.error(`--from/--to 只能是：${STAGES.join(' / ')}`);
   process.exit(1);
@@ -32,24 +37,22 @@ const want = (s) => STAGES.indexOf(s) >= STAGES.indexOf(from) && STAGES.indexOf(
 const TOOLS = dirname(fileURLToPath(import.meta.url));
 const PRODUCE = join(TOOLS, 'produce');
 const QC = join(TOOLS, 'qc');
-// index.html 是整個產線唯一的渲染入口，全部課程共用這一份。
-// 兩門課同時做的話後建的會蓋掉先建的，而且渲染不會報錯——只是內容變成別門課的，
-// 20 分鐘後才會發現。所以 build 完蓋一個課程戳記，後面每一關都先驗它是不是這門課的。
+// 每門課的母帶在自己的渲染目錄 hyperframes-project/.courses/<slug>/index.html（assets 用符號連結指回共用素材），
+// 渲染就指定這個目錄，所以 A 課渲染時 B 課可以照常 build。
+// 不能把 <slug>.html 直接放在專案根目錄：根目錄有兩份 composition，lint 會報 multiple_root_compositions。
+// 根目錄的 index.html 只是「最近一次 build」的副本，方便 snapshot／preview 直接看；它會被別門課蓋掉。
+const COURSE_DIR = proj('.courses', cfg.slug);
+const MASTER = join(COURSE_DIR, 'index.html');
 const INDEX = proj('index.html');
 // 戳記放在 doctype 的下一行：放在最前面的話，新版 hyperframes lint 會判成「沒有 HTML 外層」（root_composition_missing_html_wrapper）
 const STAMP = /<!-- course: ([\w-]+) -->/;
 
-const assertIndexIsThisCourse = () => {
-  if (!existsSync(INDEX)) throw new Error('還沒有 index.html——先跑 --from build');
-  const m = readFileSync(INDEX, 'utf-8').slice(0, 200).match(STAMP);
-  if (!m) throw new Error('index.html 沒有課程戳記（是舊的或手動放的）——跑一次 --from build 重建');
-  if (m[1] !== cfg.slug) {
-    throw new Error(
-      `index.html 現在是「${m[1]}」這門課的，不是「${cfg.slug}」。\n` +
-      `  同一個包裡兩門課不能同時組建／渲染——等 ${m[1]} 渲染完，或先跑 --from build 重建這門課。`);
-  }
-};
-const OUT = join(here(), '..', 'output', `${cfg.scriptMd.replace(/\.md$/, '')}.mp4`);
+const OUT = join(here(), '..', 'output', `${cfg.scriptMd.replace(/\.md$/, '')}${PREVIEW ? '-preview' : ''}.mp4`);
+
+// 渲染器版本鎖在 hyperframes-project/package.json（0.7.90）。沒裝的話 npx 會去抓最新版，渲染結果跟驗證過的不一樣
+if (!existsSync(proj('node_modules', '.bin', 'hyperframes'))) {
+  throw new Error('hyperframes-project 還沒安裝渲染器——先 cd hyperframes-project && npm ci（版本鎖在 package.json）');
+}
 
 const run = (label, cmd, cmdArgs, opts = {}) => {
   console.log(`\n▶ ${label}`);
@@ -86,9 +89,14 @@ if (want('voice')) {
 }
 
 // ---- ② 組建 → ③ 音樂床 ----
+// 母帶寫進這門課的渲染目錄（渲染、lint、抽格、量音量都讀它，別門課 build 蓋不掉），再複製一份到根目錄 index.html
 if (want('build')) {
-  run('組建 composition', 'node', [here('build-composition.mjs'), INDEX]);
-  writeFileSync(INDEX, readFileSync(INDEX, 'utf-8').replace(/^(<!doctype html>\n)?/i, (d) => `${d}<!-- course: ${cfg.slug} -->\n`));
+  mkdirSync(COURSE_DIR, { recursive: true });
+  for (const f of ['hyperframes.json', 'meta.json']) copyFileSync(proj(f), join(COURSE_DIR, f));
+  if (!existsSync(join(COURSE_DIR, 'assets'))) symlinkSync('../../assets', join(COURSE_DIR, 'assets'));
+  run('組建 composition', 'node', [here('build-composition.mjs'), MASTER]);
+  writeFileSync(MASTER, readFileSync(MASTER, 'utf-8').replace(/^(<!doctype html>\n)?/i, (d) => `${d}<!-- course: ${cfg.slug} -->\n`));
+  copyFileSync(MASTER, INDEX);
   // 教案附的螢幕錄影要變速到剛好撐滿段落；每段需要的秒數是 build 才算得出來的（clip-plan.json）
   run('錄影變速（有 clip-plan.json 才做事）', 'node', [join(PRODUCE, 'mk-clips.mjs')]);
 }
@@ -105,17 +113,20 @@ if (want('audio')) {
 
 // ---- ④ 檢查 ----
 if (want('lint')) {
-  assertIndexIsThisCourse();
-  run('lint', 'npx', ['hyperframes', 'lint', '.'], { cwd: proj() });
+  if (!existsSync(MASTER)) throw new Error(`還沒有 .courses/${cfg.slug}/index.html——先跑 --from build`);
+  run('lint', 'npx', ['hyperframes', 'lint', join('.courses', cfg.slug)], { cwd: proj() });
   run('提問四拍複查', 'node', [join(PRODUCE, 'gen-script-md.mjs'), cfg.scriptMd]);
   run('', 'python3', [join(QC, 'check-questions.py')]);
 }
 
 // ---- ⑤ 渲染（元素多，逾時要放大，否則導覽會被 10 秒上限打斷） ----
+// --workers 6：M3 Pro 實測 6 與 8 一樣快（自動只開 4，慢 25%），6 比較省記憶體。
+// 預覽加 --quality draft：再快約 15%，字幕與線條肉眼看不出差別。實測數字見 PIPELINE.md「渲染速度」。
 if (want('render')) {
-  assertIndexIsThisCourse();
-  run('渲染 MP4（約 15~20 分鐘）', 'npx',
-    ['hyperframes', 'render', '.', '--browser-timeout', '180', '--fps', '30', '-o', OUT],
+  if (!existsSync(MASTER)) throw new Error(`還沒有 .courses/${cfg.slug}/index.html——先跑 --from build`);
+  run(`渲染 MP4${PREVIEW ? '（短預覽，草稿畫質）' : '（25 分鐘的片約 15 分鐘）'}`, 'npx',
+    ['hyperframes', 'render', join('.courses', cfg.slug), '--workers', '6', ...(PREVIEW ? ['--quality', 'draft'] : []),
+      '--browser-timeout', '180', '--fps', '30', '-o', OUT],
     {
       cwd: proj(),
       // FFMPEG_*：渲染器混音預設 5 分鐘、編碼 10 分鐘就逾時；400 句語音的 26 分鐘長片混音要十幾分鐘，
@@ -127,7 +138,6 @@ if (want('render')) {
 
 // ---- ⑥ 補音量（渲染器會把整條混音壓低約 2.3 dB，見 fix-loudness.mjs；重跑不會重複加） ----
 if (want('loudness')) {
-  assertIndexIsThisCourse();
   run('補音量', 'node', [join(PRODUCE, 'fix-loudness.mjs'), OUT]);
 }
 

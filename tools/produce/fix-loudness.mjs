@@ -15,7 +15,7 @@ if (!F || !existsSync(F)) { console.error('用法：fix-loudness.mjs <mp4>'); pr
 
 const TARGET = -18;
 const clips = voiceClips();
-if (!clips) throw new Error('index.html 不是這門課的或找不到語音——量不到人聲，先跑 --from build');
+if (!clips) throw new Error('找不到這門課的母帶（.courses/<slug>/index.html）或語音——量不到人聲，先跑 --from build');
 
 const v = measureVoice(F, clips);
 const gain = Math.round((TARGET - v.db) * 10) / 10;

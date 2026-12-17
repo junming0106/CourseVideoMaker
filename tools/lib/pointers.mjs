@@ -22,8 +22,8 @@
 //   circle     框住一小群東西（一整段程式、一組數字）
 //   underline  強調一行字（標題、句子裡的關鍵詞）
 //
-// 圈選與底線刻意畫得歪一點（手繪感）——正圓與直線看起來像 UI 元件，
-// 手繪感看起來像老師拿筆在螢幕上畫，學生的注意力會跟過去。
+// 改（2026-12 使用者要求現代風）：圈選是圓角框、底線是直線、箭頭是圓頭線條箭頭，都不再畫歪。
+// 吸引注意力靠「畫出來的動作」與外光暈，不靠手繪感。
 
 /** 引導線的顏色。預設紅色是因為它在 Scratch 的彩色介面上對比最強。 */
 export const POINTER_COLORS = {
@@ -63,35 +63,35 @@ export const makePointers = (fx, fxOut) => {
     // 外層 wrapper 只負責定位與旋轉；GSAP 動的是內層，兩層 transform 才不會打架
     return `<div class="fxptr-wrap" style="left:${x}px;top:${y}px;transform:translate(-100%,-50%) rotate(${DIRS[dir]}deg);transform-origin:100% 50%">`
       + `<div ${id ? `id="${id}"` : ''} ${fx('pulse', at)} ${out ? fxOut(out, outAt) : ''} class="fxptr-arrow" style="width:${len}px;--c:${c}">`
-      + `<i></i><b></b></div></div>`;
+      // 圓頭線條箭頭：桿子圓端點、箭頭三角圓角（用同色粗描邊把角磨圓）
+      + `<svg width="${len}" height="44" viewBox="0 0 ${len} 44" style="display:block;overflow:visible">`
+      + `<path d="M8 22 H${len - 26}" stroke="var(--c)" stroke-width="12" stroke-linecap="round"/>`
+      + `<path d="M${len - 34} 8 L${len - 6} 22 L${len - 34} 36 Z" fill="var(--c)" stroke="var(--c)" stroke-width="7" stroke-linejoin="round"/></svg></div></div>`;
   };
 
   /**
-   * 手繪感圈選：橢圓一圈一圈畫出來。
+   * 圈選：圓角框一筆畫出來（改：取代歪橢圓）。
    * x/y 是要圈的東西的中心，w/h 是圈的大小（要比目標大一點，否則會壓在字上）。
    */
   const circle = ({ x, y, w, h, at, out = '', outAt = 0, tone = 'red', id = '' }) => {
     guardOut(out);
-    // rx/ry 留 6px 給線寬，不然筆畫會被 SVG 邊界切掉
-    const rx = w / 2 - 6, ry = h / 2 - 6;
+    // 留 6px 給線寬，不然筆畫會被 SVG 邊界切掉；圓角取高度的 30%（最多 36px）
+    const rr = Math.min(36, Math.round((h - 12) * 0.3));
     return `<svg class="fxptr-svg" style="left:${x - w / 2}px;top:${y - h / 2}px" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`
-      + `<ellipse ${id ? `id="${id}"` : ''} ${fx('draw', at)} ${out ? fxOut(out, outAt) : ''}`
-      + ` class="fxptr-line" pathLength="1000" cx="${w / 2}" cy="${h / 2}" rx="${rx}" ry="${ry}"`
-      // 轉個 -4 度，正圓看起來像 UI 外框，歪一點才像手畫的
-      + ` transform="rotate(-4 ${w / 2} ${h / 2})" style="stroke:${color(tone)}"/></svg>`;
+      + `<rect ${id ? `id="${id}"` : ''} ${fx('draw', at)} ${out ? fxOut(out, outAt) : ''}`
+      + ` class="fxptr-line" pathLength="1000" x="6" y="6" width="${w - 12}" height="${h - 12}" rx="${rr}" ry="${rr}" style="stroke:${color(tone)}"/></svg>`;
   };
 
   /**
-   * 手繪感底線：一條略帶弧度的線由左往右畫出來。
+   * 底線：一條直線由左往右畫出來（改：不再帶弧度）。
    * x/y 是線的左端；y 要放在字的基線下方約 8~12px。
    */
   const underline = ({ x, y, w, at, out = '', outAt = 0, tone = 'red', id = '' }) => {
     guardOut(out);
     const h = 22;
-    // 二次貝茲：中間往下墜 7px，看起來才像一筆帶過而不是尺畫的
     return `<svg class="fxptr-svg" style="left:${x}px;top:${y}px" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`
       + `<path ${id ? `id="${id}"` : ''} ${fx('draw', at)} ${out ? fxOut(out, outAt) : ''}`
-      + ` class="fxptr-line" pathLength="1000" d="M4 6 Q ${w / 2} 13 ${w - 4} 5" style="stroke:${color(tone)}"/></svg>`;
+      + ` class="fxptr-line" pathLength="1000" d="M6 9 H ${w - 6}" style="stroke:${color(tone)}"/></svg>`;
   };
 
   return { arrow, circle, underline };
@@ -111,11 +111,7 @@ export const POINTER_CSS = `
                     visibility: hidden; }
 
       /* 箭頭＝一根桿子(i) + 一個三角頭(b)，用 CSS 畫，不進圖檔 */
-      .fxptr-arrow { position: relative; height: 22px; visibility: hidden; opacity: 0;
-                     filter: drop-shadow(0 4px 8px rgba(0,0,0,.35)); }
-      .fxptr-arrow i { position: absolute; left: 0; top: 5px; right: 26px; height: 12px;
-                       background: var(--c); border-radius: 6px; }
-      .fxptr-arrow b { position: absolute; right: 0; top: 50%; transform: translateY(-50%);
-                       width: 0; height: 0; border-top: 20px solid transparent;
-                       border-bottom: 20px solid transparent; border-left: 30px solid var(--c); }
+      /* 箭頭：SVG 圓頭線條箭頭（顏色用 --c） */
+      .fxptr-arrow { position: relative; height: 44px; visibility: hidden; opacity: 0;
+                     filter: drop-shadow(0 4px 8px rgba(0,0,0,.3)); }
 `;

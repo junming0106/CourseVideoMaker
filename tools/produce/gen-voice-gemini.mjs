@@ -60,7 +60,7 @@ for (const seg of SEGS) {
     seen.add(id);
     if (ln.lead && !LEADS.has(ln.lead)) throw new Error(`不支援的語氣標籤 lead: ${ln.lead}（${ln.text}）`);
     // 標籤只放在 lead：字幕的 text 不能出現 <...>，否則會被字幕秀出來
-    jobs.push({ id, text: (ln.lead ? `${ln.lead} ` : '') + speechText(ln.text), tone: ln.tone });
+    jobs.push({ id, text: (ln.lead ? `${ln.lead} ` : '') + (ln.say ?? speechText(ln.text)), tone: ln.tone });
   }
 }
 

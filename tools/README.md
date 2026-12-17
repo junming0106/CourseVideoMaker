@@ -7,155 +7,77 @@
 | [`analyze/`](#analyze教案分析) | 拿到一份教案，想先知道它在教什麼 | ✅ 完全獨立，只要有 pptx |
 | [`produce/`](#produce產製) | 講稿定稿後，把聲音與素材做出來 | ⚠️ 要有課程資料夾（`course.json` + `script-data.mjs`） |
 | [`qc/`](#qc品質管控) | 每一關卡住不讓爛東西往下走 | ⚠️ 同上，且各有前置產物 |
-| [`lib/`](#lib) | 不直接執行，其他腳本靠它認出「現在在跑哪一門課」 | — |
-| [`lib/fx.mjs` `lib/cards.mjs` `lib/pointers.mjs`](#動畫與字卡模組) | 寫版面時：套現成的動畫、字卡與視線引導，不要每支課重寫 | ✅ 純模組，`preview-kit.mjs` 可預覽 |
-| [`run-pipeline.mjs`](#run-pipelinemjs編排) | 把上面三格串成一條線 | ✅ 一行跑完 |
+| [`lib/`](#lib版面與時間軸模組) | 寫 `build-composition.mjs` 用的共用模組 | ✅ 純模組，`preview-kit.mjs` 可預覽動畫 |
+| [`templates/`](#templates) | 新課的 `build-composition.mjs` 範本（`prep-course` 自動複製） | — |
+| [`run-pipeline.mjs`](#run-pipelinemjs編排) | 把上面串成一條線 | ✅ 一行跑完 |
 
 **執行位置的鐵則：共用腳本一律 `cd lessons/<slug>/scripts/` 之後再執行。**
 課程脈絡完全由 cwd 推導——`lib/course.mjs` 會讀當前目錄的 `course.json` 與 `script-data.mjs`。
 在別的地方跑會找不到課，或更糟：讀到另一門課的設定。
 
+**渲染器版本**鎖在 `hyperframes-project/package.json`（`hyperframes@0.7.90`），第一次用先 `cd hyperframes-project && npm ci`。
+不裝的話 `npx hyperframes` 會去抓最新版（實測會抓到 0.10.x），渲染結果跟驗證過的不一樣；`run-pipeline` 沒裝會直接擋下。
+
 ---
 
-## 動畫與字卡模組
+## lib／版面與時間軸模組
 
-`lib/fx.mjs`（動畫）、`lib/cards.mjs`（字卡與字型）、`lib/pointers.mjs`（視線引導）。
-**寫 `build-composition.mjs` 時直接套，不要自己重寫一份。**
+新課的 `build-composition.mjs` **只寫畫面**，其他全部交給 `timeline.mjs`：
 
-### 先看過長什麼樣子
-
-```bash
-node tools/preview-kit.mjs          # → ./kit-preview.html
-```
-
-用瀏覽器打開，可以拖時間軸逐格看每個效果。名稱看字面猜不出差別（`rise` 和 `drop`、`pop` 和 `bounce`），
-寫講稿前先看一輪，才知道哪一句該配哪個。
-
-### 接進 build-composition.mjs
-
-```js
-import { makeFx, makeFxOut, fxRuntimeJS } from '../../../tools/lib/fx.mjs';
-import { makeCard, hi, CARD_CSS, FONT_CSS } from '../../../tools/lib/cards.mjs';
-import { makePointers, POINTER_CSS } from '../../../tools/lib/pointers.mjs';
-
-const fx = makeFx(hit);          // hit 是課程自己的音效登記函式
-const fxOut = makeFxOut(hit);
-const card = makeCard(fx, fxOut);
-const { arrow, circle, underline } = makePointers(fx, fxOut);
-```
-
-三個地方要接：
-
-1. **HTML**：`${card({ ... })}`、`${arrow({ ... })}`，或把 `${fx('slideL', 1.2)}` 貼到任何自訂元素的標籤上
-2. **`<style>`**：內嵌 `${FONT_CSS}${CARD_CSS}${POINTER_CSS}`
-3. **`<script>`**：在 `const tl = gsap.timeline(...)` 之後內嵌 `${fxRuntimeJS()}`
-
-build 時 `fx()` 只吐 `data-fx` / `data-at` 兩個屬性並登記音效，真正的 GSAP 動畫是 runtime
-掃 `[data-fx]` 統一套上去的。所以**加一個新效果只要在 `FX` 加一筆，不必動任何課程的版面碼**。
-
-### 動畫效果
-
-| 類別 | 名稱 |
+| 模組 | 負責 |
 |---|---|
-| 基本進場 | `fadeIn` 淡入・`pop` 彈出・`zoomIn` 放大 |
-| 方向進場 | `slideL` 左滑入・`slideR` 右滑入・`rise` 下方升起・`drop` 上方落下 |
-| 有個性的 | `bounce` 彈跳落下・`stamp` 蓋章・`flip` 翻牌 |
-| 進場後持續 | `float` 漂浮・`twinkle` 搖擺・`qmark` 問號跳・`shake` 警告晃・`pulse` 心跳強調 |
-| SVG 線條 | `draw` 一筆畫出來（給 `pointers.mjs` 的圈選與底線用，元素要帶 `pathLength="1000"`）|
-| 離場 | `fadeOut` 淡出・`slideOutL` 左滑出・`slideOutR` 右滑出・`popOut` 縮小消失 |
-| 特殊 | `countdown`（5 秒）・`countdown4`（4 秒），元素裡要有 `.cdnum` |
-
-**離場要用 `fxOut()`，而且必須搭配一個進場。** 元素預設是隱藏的（等進場動畫喚醒），
-只掛離場等於對看不見的東西做淡出——畫面上什麼都不會發生。這兩件事寫錯會直接丟例外，
-不會讓你渲染 18 分鐘之後才發現開天窗。
+| `lib/timeline.mjs` | `makeComposer()`：語音長度排時間軸、`UNTIL_SEG` 預覽、學習目標開口秒數檢查、角色逐格動畫、字幕對話框、等待鬧鐘、音效 cue（`sfx-cues.json`）、HTML 外殼、浮水印、背景音樂軌 |
+| `lib/layout.mjs` | 版面工具：`img`／`fit`／`place`／`framed`／`cropPlace`（裁切＋座標換算）／`block`（積木依 viewBox 等比）／`art`／`row`／`titles`（標題帶一次一張）／`guides`（引導一次一個） |
+| `lib/sketch.mjs` | 手繪教室風：`LAYOUT` 版面常數、SVG 濾鏡、對話框、鬧鐘、收斂過的字卡與動畫（`makeSketchKit`） |
+| `lib/fx.mjs` `lib/cards.mjs` `lib/pointers.mjs` | 底層動畫、字卡與字型、圈選／箭頭／底線（`sketch.mjs` 與 `timeline.mjs` 已經包好，課程通常不用直接 import） |
 
 ```js
-// 左滑進來，停 4 秒後右滑出去
-card({ text: '變數', size: 'xl', shape: 'text', fx: 'slideL', at: 2, out: 'slideOutR', outAt: 6 })
+import { SEGS, voiceId } from './script-data.mjs';
+import { makeComposer } from '../../../tools/lib/timeline.mjs';
+
+const C = makeComposer({ SEGS, voiceId, scriptsUrl: import.meta.url });
+const { f2, say, fx, card, titles, guides, fit, framed, block, img } = C;
+
+const V = {                       // 每種 vis 一個函式：(L, seg) => 中央畫面的 HTML
+  shot: (L, seg) => { const im = img(`assets/2A6/raw/${seg.img}`); const r = fit(im, { maxW: 1000 });
+    return `${framed(im, r, fx('rise', 0.3))}${guides(L, r, seg.guides)}`; },
+};
+const customJS = (seg) => '';     // 需要額外 GSAP 的段落
+C.write({ V, customJS, css: '', compId: '2A6-grade3-7', out: process.argv[2] });
 ```
 
-### 字卡
+實證：2A1 改用這兩個模組後版面碼從 859 行降到 535 行，整支 25 分 33 秒、397 句的輸出與原版逐字相同
+（`sfx-cues.json`、`clip-plan.json` 完全一致；HTML 只差一行 CSS 的位置）。
 
-兩種形態：
+`makeComposer` 的選項：`goalSeg`（學習目標段落 id，預設 `'s04'`，設 `null` 關閉檢查）、`goalLimit`（預設 70 秒，從片頭播完起算；台詞標 `goal: true` 時以那一句為準）。
+片頭／片尾的 ACLE 影片（`assets/acle-opening.mp4`）由 `timeline.mjs` 自動加；鬧鐘只對 `quiz: true` 且 `hold ≥ 2` 的台詞出現。
+節奏參數（`LEAD`／`GAP`／`TAIL`⋯）在 `RHYTHM`，要改就改 `timeline.mjs`，全部課程一起受惠。
 
-| shape | 長相 | 什麼時候用 |
-|---|---|---|
-| `box`（預設） | 實心漸層底 + 白色粗框 + 厚投影 | 一句完整的說明 |
-| `text` | 只有字，字身自帶白色描邊 | 疊在操作畫面上的短標、關鍵詞、狀聲詞——不會把底下的畫面遮掉一大塊 |
+### 動畫、字卡、引導的規則
 
-六種語意色（`tone` 決定「這句話是什麼性質」，不是挑好看的）：
+規則與理由在 [`references/visual-style.md`](../.claude/skills/teaching-video-pipeline/references/visual-style.md)，這裡只列 API：
 
-| tone | 用途 |
-|---|---|
-| `orange` | 重點／主標 |
-| `yellow` | 一般說明 |
-| `red` | **警告／注意** |
-| `green` | 正確／完成 |
-| `blue` | 補充／提示 |
-| `purple` | 想一想 |
+- **進場**只有 `pop`（字卡）、`rise`（圖片）、`stamp`（答對、章名）。其他名稱經 `makeSketchKit` 一律當 `pop`。
+  `fxOut('fadeOut', 秒)` 離場（必須搭配一個進場）。
+- **字卡** `card({ text, tone, size, fx, at, out, outAt })`：一種外形；`tone` 只有 **橘＝重點、藍＝提示、綠＝正確**
+  （其他顏色被 `TONE_MAP` 映射掉）；`size` 只有 `sm` 34px／`md` 46px／`lg` 64px。
+- **關鍵字** `hi('詞')`：放大 22% ＋ 換色，**一句只標一個**。可覆寫 `hi('詞', { color, scale })`，全片預設改 `HI_DEFAULT`。
+- **字型**：`FONT_CSS` 已內嵌（圓體／黑體、字重 800 以上），**不要自己寫 `font-family`**，禁止新細明體、細明體、標楷體。
+- **引導** `arrow`（一個小目標）／`circle`（一小群）／`underline`（一行字），座標是 1920×1080 的畫面座標；
+  **同一時間只能有一個**。用 `guides(L, rect, items)` 時座標改成圖上百分比、時間綁台詞，前一個自動在後一個出現前離場。
 
-四級尺寸 `sm` 34px／`md` 46px／`lg` 64px／`xl` 92px（1920 畫布下 `sm` 是最小可讀）。
+先看效果長什麼樣子：`node tools/preview-kit.mjs` → `./kit-preview.html`，用瀏覽器拖時間軸逐格看。
 
-```js
-card({ text: '變數就是一個箱子', tone: 'orange', size: 'lg', fx: 'bounce', at: 1.2 })
-card({ text: '小心！這裡最容易錯', tone: 'red', fx: 'shake', at: 3.0 })
-card({ text: '按下綠旗', sub: '程式就會開始跑', tone: 'blue', fx: 'pop', at: 5 })
-card({ text: '答對了！', tone: 'green', size: 'lg', shape: 'text', fx: 'stamp', at: 8 })
-```
+看影片裡實際用的樣式與素材（字卡、對話框、鬧鐘、圈選箭頭、題目卡、章節卡、CodeBrainy 按鈕、角色動作、積木、圖庫、音效）：`node tools/preview-assets.mjs` → `hyperframes-project/asset-gallery.html`。樣式直接取自 `lib/` 與範本，改了樣式重跑就會同步。
 
-其他選項：`sub` 副標・`icon` 左側小圖（HTML 片段）・`id`・`style`（定位用）。
+---
 
-> 白框與白描邊都是為了讓字在任何背景上都跳出來——教學影片的底常常是彩色的 Scratch 舞台
-> 或教室背景，沒有白邊會糊在一起。
+## templates
 
-### 字型與關鍵字
-
-`FONT_CSS` 已經定好全片字型，內嵌就好，**不要自己寫 `font-family`**。
-只用圓體與黑體（`Yuanti TC` → `PingFang TC` → `Noto Sans TC`），字重 800 以上。
-**禁止新細明體、細明體、標楷體**——明體在 1080p 上會斷筆畫，楷體讀起來像公文。
-
-句內關鍵字用 `hi()`，放大 22% ＋ 換色：
-
-```js
-card({ text: `為什麼你背了 ${hi('一百個單字')}，隔天就忘光？`, tone: 'red', size: 'lg', fx: 'shake', at: 0 })
-card({ text: `程式要寫在 ${hi('貓咪', 'white')} 身上`, tone: 'orange', at: 3.2 })
-```
-
-顏色、倍率、字重都能調，第二個參數給色名、色碼或設定物件：
-
-```js
-hi('迴圈')                       // 預設：yellow，放大 22%
-hi('迴圈', 'red')                // 表列色：yellow white red orange green navy
-hi('迴圈', '#FF00AA')            // 任意色碼
-hi('迴圈', { scale: 1.9 })       // 只調大小
-hi('迴圈', { color: 'white', scale: 1.5, stroke: 4 })   // stroke = 白描邊 px，疊在複雜背景上才需要
-```
-
-整片想統一改預設值，改 `cards.mjs` 的 `HI_DEFAULT`（`{ color, scale, weight }`），不用每一句傳參數。
-
-黃底卡片上只有 `navy` 讀得清楚。**一句只標一個詞**——標兩個以上等於沒標。
-
-### 視線引導
-
-學生的眼睛不會自己找到重點。畫面上一次有五樣東西時，純文字說明沒有用，
-要有個動態的東西指過去。座標是 1920×1080 畫布上的絕對位置（px）。
-
-```js
-arrow({ x: 820, y: 430, dir: 'right', at: 3.2, out: 'fadeOut', outAt: 6 })  // 箭尖指到 x,y
-circle({ x: 640, y: 380, w: 300, h: 160, at: 4.0 })                        // 圈住一小群東西
-underline({ x: 500, y: 700, w: 420, at: 2.5 })                             // 強調一行字
-```
-
-| 用哪個 | 指什麼 |
-|---|---|
-| `arrow` | 單一小目標（一顆積木、一個按鈕）。`dir` = `right`／`left`／`up`／`down` |
-| `circle` | 一小群東西（一整段程式、一組數字）。`w`／`h` 要比目標大一點 |
-| `underline` | 一行字。`y` 放在基線下方 8~12px |
-
-顏色 `tone`：`red`（預設）・`orange`・`yellow`・`green`・`blue`。
-圈選與底線刻意畫得歪一點——正圓與直線看起來像 UI 元件，手繪感才像老師拿筆在螢幕上畫。
-
-**畫面上同時只能有一個引導。** 兩個箭頭指兩個地方，等於沒有引導。
+`templates/build-composition.mjs` 是新課的起點，`prep-course.mjs` 會自動複製成 `lessons/<slug>/scripts/build-composition.mjs`
+並把 `__SLUG__` 換成課程代號。內建 6 種畫面：`chapter`（章節卡）、`talk`（只有標題字卡）、`shot`（教案截圖＋圈選）、
+`quizAB`（二選一，中間留給鬧鐘）、`reviewQ`（一塊積木→猜用途→答案）。
+另有 `goCodeBrainy`（請學生點影片上方的 CodeBrainy 按鈕去練習；按鈕圖放 `assets/ui/codebrainy-button.png` 就自動換掉立體按鈕暫代）。不夠就照同樣的形式加。
 
 ---
 
@@ -174,7 +96,7 @@ node tools/analyze/prep-course.mjs ~/Downloads/2A6.pptx --summary-only
 # 正式開課：建好骨架
 node tools/analyze/prep-course.mjs ~/Downloads/2A6.pptx
 #   → lessons/2A6/{slides,scripts,output}/
-#   → lessons/2A6/scripts/教案摘要.md、course.json、script-data.mjs（骨架）
+#   → lessons/2A6/scripts/教案摘要.md、course.json、script-data.mjs（骨架）、build-composition.mjs（範本）
 #   → hyperframes-project/assets/2A6/raw/（教案裡所有圖片與影片）
 ```
 
@@ -192,22 +114,25 @@ node tools/analyze/prep-course.mjs ~/Downloads/2A6.pptx
 
 | 腳本 | 吃什麼 | 吐什麼 |
 |---|---|---|
-| `gen-voice.mjs <角色> [--dry]` | `script-data.mjs`、`.env` 的 `GEMINI_API_KEY`、`VOICE_COOPER/MAX/CORA` | `<voiceDir>/<角色>/<雜湊>.{wav,m4a}`、`voice-durations-<角色>.json` |
-| `gen-script-md.mjs <輸出.md>` | `script-data.mjs`、`voice-durations-*.json` | 人類可讀講稿（含每句實際秒數與配音唸法） |
+| `gen-voice.mjs <角色> [--dry]` | `script-data.mjs`、`.env` 的 `voaiAPI`（voai TTS） | `<voiceDir>/<角色>/<雜湊>.{wav,m4a}`、`voice-durations-<角色>.json` |
+| `gen-voice-gemini.mjs <角色>` | 同上，改用 `.env` 的 `GEMINI_API_KEY`、`VOICE_COOPER/MAX/CORA`（備案，見 `references/voice-gemini.md`） | 同上 |
+| `gen-script-md.mjs <輸出.md>` | `script-data.mjs`、`voice-durations-*.json` | 人類可讀講稿（含每句實際秒數、配音唸法，最後列出要試聽的英文詞） |
+| `mk-bgm.py` | `sfx-cues.json` 的片長 | 輕快背景音樂（接長到片長）；缺音樂時 `run-pipeline` 自動跑 |
 | `mk-audio-bed.py` | `course.json` 的 `bgmMusic`、`sfx-cues.json` | `course.json` 的 `bgm`（音樂＋音效預混成一條） |
+| `mk-clips.mjs` | build 產生的 `clip-plan.json` | 教案錄影裁區段、變速撐滿段落、靜音；`run-pipeline` 自動跑 |
 | `crop-step.py <整頁截圖> <檔名>` | 整頁操作截圖 | `<stepsDir>/<檔名>`（裁成編輯器的 16:9） |
 | `crop-code.py <來源> <輸出> <x> <y> <w> <h>` | 整頁截圖 | 單段程式碼圖（四周留白 14px） |
 | `measure-code.py <程式碼圖>...` | 程式碼圖 | 紅框的百分比座標（印在終端機，貼進 `build-composition.mjs`） |
+| `fix-loudness.mjs <mp4>` | 成品、這門課的母帶 | 補人聲音量（見下方 qc） |
 | `mk-click-sfx.py` | — | `assets/sfx/click.wav` |
-| `make-doodles.py` | —（種子固定，重跑結果相同） | `assets/doodles/{star,tick,cross}.svg`、`assets/backgrounds/classroom-board.svg`（課本手繪風） |
+| `make-doodles.py` | —（種子固定，重跑結果相同） | `assets/doodles/{star,tick,cross}.svg`、`assets/backgrounds/classroom-board.svg` |
+| `import-action-sheet.py <角色> <資料夾> [--only a,b] [--dry]` | ChatGPT 動作表（`<角色小寫>-<動作>.png`，透明背景 3×2 共 6 格）；不依賴 cwd | `assets/characters/<角色>/<動作>/keyframes/keyframe_01~06.png`＋`timing.json`；預覽 GIF 寫到 `<資料夾>/_preview/` |
 
-**三個角色的配音一定要串行**：
+`import-action-sheet.py` 會覆蓋該動作原本的素材（舊版在 git 裡可還原），先用 `--dry` 看檢查結果與 `_preview/` 的 GIF。
+它會提醒「起始姿勢不一致」與「新動作還沒登記進 `timeline.mjs` 的 `ACTIONS`」。新動作要自己加進 `ACTIONS` 和 SKILL.md 的動作對照表。
 
-```bash
-for w in Cooper Max Cora; do node ../../../tools/produce/gen-voice.mjs $w; done
-```
-
-平行跑會變成 12 條併發打 Gemini API，**掉句是靜默的**——2A4 實測 311 句掉了 52 句，
+**三個角色的配音一定要串行**（`run-pipeline` 已經這樣跑）：
+每支 `gen-voice.mjs` 內部併發 4 條，三個一起就是 12 條打向 TTS API，**掉句是靜默的**——2A4 實測 311 句掉了 52 句，
 一行失敗訊息都沒印。檔名是內容雜湊，補跑只會重打缺的那幾句，不會重複計費。
 
 ---
@@ -222,7 +147,7 @@ for w in Cooper Max Cora; do node ../../../tools/produce/gen-voice.mjs $w; done
 下一句卻直接換話題——小孩會停在那裡不知道答案是什麼（實際踩過 7 次）。
 
 ```bash
-node ../../../tools/produce/gen-script-md.mjs grade1-3.md   # 先產出可讀講稿
+node ../../../tools/produce/gen-script-md.mjs grade3-7.md   # 先產出可讀講稿
 python3 ../../../tools/qc/check-questions.py                # 再複查
 ```
 
@@ -231,23 +156,22 @@ python3 ../../../tools/qc/check-questions.py                # 再複查
 
 ### `check-frames.mjs` — 版面閘門（渲染前）
 
-自動找出每個紅框的淡入時間，各截一格存到 `output/frame-check/`，逐張確認「框有沒有標到重點」。
+自動找出每個圈選／箭頭（`circle`／`arrow`／`underline`）的出現時間，各截一格存到 `output/frame-check/`，逐張確認「框有沒有標到重點」。
 
 ```bash
 node ../../../tools/qc/check-frames.mjs [輸出目錄]
 ```
 
-**要在 render 之前跑。** 整支片有四萬多張影格，逐張看不切實際；只抽紅框那幾格，
-2A5 這關就抓到 3 個真錯誤（指向空白處、沒指到目標、被對話框遮住）。改完重建即可，
-不用重跑 18 分鐘的渲染。
+**要在 render 之前跑。** 只抽紅框那幾格，2A5 這關就抓到 3 個真錯誤（指向空白處、沒指到目標、被對話框遮住）。
+改完重建即可，不用重跑渲染。
 
-> 前置：要先跑過 `build-composition.mjs`；chrome-headless-shell 由 hyperframes 首次 render 時下載。
-> 時間軸 id 會自動從 `index.html` 讀回來，不同課程都適用。
+> 前置：要先跑過 build；chrome-headless-shell 由 hyperframes 首次 render 時下載。
+> 讀的是這門課的母帶 `.courses/<slug>/index.html`，時間軸 id 自動讀回來，暫存檔放 `.frame-check/<slug>/`，兩門課可以同時檢查。
 
 ### `verify-output.mjs` — 成品閘門（渲染後）
 
 ```bash
-node ../../../tools/qc/verify-output.mjs ../output/grade1-3.mp4
+node ../../../tools/qc/verify-output.mjs ../output/grade3-7.mp4
 ```
 
 | 檢查 | 判準 |
@@ -259,13 +183,9 @@ node ../../../tools/qc/verify-output.mjs ../output/grade1-3.mp4
 | 純音樂停頓 | 比人聲低 ≥ 12 dB |
 | 抽 8 格 | 存到 `output/verify-frames/`，章節卡與紅框仍需人目視 |
 
-人聲與停頓的取樣點讀 `index.html` 的實際語音位置（量法在 `lib/loudness.mjs`），所以要在這門課 build 之後、別門課 build 之前跑。
+人聲與停頓的取樣點讀母帶裡的實際語音位置（量法在 `lib/loudness.mjs`）。
 
 ### `fix-loudness.mjs` — 渲染後補音量
-
-```bash
-node ../../../tools/produce/fix-loudness.mjs ../output/grade4.mp4
-```
 
 hyperframes 渲染時會把整條混音壓低約 2.3 dB，人聲會掉到 −20 dB 上下。這支量出成品的人聲，
 補增益到 −18 dB（加 limiter 防破音），畫面直接複製、只重編音軌，幾分鐘就好。差不到 0.3 dB 就不動，重跑不會重複加。
@@ -273,48 +193,38 @@ hyperframes 渲染時會把整條混音壓低約 2.3 dB，人聲會掉到 −20 
 
 ---
 
-## lib
+## lib／其他
 
-`fx.mjs` / `cards.mjs` / `pointers.mjs` 見上方[動畫與字卡模組](#動畫與字卡模組)。
-
-`course.mjs` / `course.py`。不直接執行，提供 `cfg`（讀 `course.json`）、
+`course.mjs` / `course.py`：不直接執行，提供 `cfg`（讀 `course.json`）、
 `here()`（課程 `scripts/`）、`proj()`（`hyperframes-project/`）、`loadScript()`（動態載入講稿）。
-
 新增共用腳本時從這裡取路徑，不要自己拼相對路徑。
+
+`loudness.mjs`：`verify-output` 與 `fix-loudness` 共用的量音量方法，兩邊量法才會一致。
+
+`speech.mjs`＋`pronounce.mjs`：字幕 → 配音文字（去停頓標點、唸法字典、數字轉中文讀音、行內 `{字幕|唸法}`）與語音檔名雜湊。
+每門課的 `script-data.mjs` 用 `makeSpeech(import.meta.url)` 取得 `speechText`／`voiceId`；課程專屬唸法寫在 `course.json` 的 `pronounce`。規則見 `references/voice.md`「唸法」。
 
 ---
 
-## 多門課共用一個包
+## 多門課平行
 
 每開一門課，`prep-course.mjs` 會建一組**只屬於這門課**的東西：
 
 ```text
-lessons/2A1/{slides,scripts,output}/          講稿、版面碼、成品
-hyperframes-project/assets/2A1/{raw,voice,steps,bgm*.m4a}   這門課的素材與語音
+lessons/2A6/{slides,scripts,output}/                 講稿、版面碼、成品
+hyperframes-project/assets/2A6/{raw,voice,steps,bgm*.m4a}   這門課的素材與語音
+hyperframes-project/.courses/2A6/                    這門課的母帶與渲染目錄（build 產生）
 ```
 
-共用腳本沒有「目前課程」這種全域設定，全部**由 cwd 推導**（`lib/course.mjs` 的
-`COURSE_DIR = process.cwd()`），所以一律在 `lessons/<slug>/scripts/` 底下執行。
-換一門課就是換一個目錄跑，2A1 和 2A2 的講稿、語音、截圖、成品互不相干。
+每門課的 build 寫進自己的 `.courses/<slug>/index.html`（`assets` 是指回共用素材的符號連結），
+lint、render、check-frames、量音量都讀它，所以 **A 課渲染時 B 課可以照常 build、lint、抽格**。
+根目錄的 `hyperframes-project/index.html` 只是「最近一次 build」的副本，方便 `snapshot`／`preview` 直接看，會被別門課蓋掉。
 
-### ⚠️ 唯一共用且會互相覆寫的：`hyperframes-project/index.html`
+> 為什麼不直接在根目錄放 `<slug>.html`：根目錄有兩份帶 `data-composition-id` 的檔案，lint 會報 `multiple_root_compositions`。
 
-它是 `hyperframes render .` 的入口，**全產線只有一份**。每門課的 `build-composition.mjs`
-都是整份覆寫它。所以：
-
-- ✅ **一門一門做**：完全沒問題
-- ❌ **兩門同時做**：後建的會蓋掉先建的。最糟的情況是 2A1 正在渲染的那 20 分鐘裡
-  對 2A2 跑 build——渲染**不會報錯**，只是產出的影片內容變成 2A2 的
-
-因此 build 完會在 index.html 第一行蓋上 `<!-- course: <slug> -->`，
-而 **lint、render、check-frames 三關都會先驗這個戳記**，對不上就中止：
-
-```
-Error: index.html 現在是「2A1」這門課的，不是「2A2」。
-  同一個包裡兩門課不能同時組建／渲染——等 2A1 渲染完，或先跑 --from build 重建這門課。
-```
-
-要真的平行做兩門課，就複製兩份專案包，不要共用。
+要注意的只剩**資源**：兩支渲染同時跑會搶 CPU（各自變慢，總時間不會變短），
+所以平行的應該是「A 渲染 ∥ B 寫稿／配音／build／抽格」，不是兩支一起渲染。
+配音也一樣：兩門課的 `gen-voice` 不要同時跑（同一組 TTS 額度與速率）。
 
 ---
 
@@ -324,24 +234,17 @@ Error: index.html 現在是「2A1」這門課的，不是「2A2」。
 
 ```bash
 cd lessons/<slug>/scripts
-node ../../../tools/run-pipeline.mjs              # 全跑
-node ../../../tools/run-pipeline.mjs --dry        # 只估 TTS 配額
-node ../../../tools/run-pipeline.mjs --to lint    # 跑到檢查就停，渲染前先自己看畫面
-node ../../../tools/run-pipeline.mjs --from build # 從某一步接著跑
+node ../../../tools/run-pipeline.mjs                    # 全跑
+node ../../../tools/run-pipeline.mjs --dry              # 只估 TTS 配額
+node ../../../tools/run-pipeline.mjs --to lint          # 跑到檢查就停，渲染前先自己看畫面
+node ../../../tools/run-pipeline.mjs --from build       # 從某一步接著跑
+node ../../../tools/run-pipeline.mjs --preview s12      # 短預覽：只做到段落 s12、草稿畫質 → output/<講稿名>-preview.mp4
 ```
 
-階段：`voice → build → audio → lint → render → loudness → verify`。
+階段：`voice → build → audio → lint → render → loudness → verify`。`--preview` 預設停在 `loudness`（短片不到片長下限，不跑抽驗）。
+`--preview` 之後要出整支片，**不帶 `--preview` 從 build 重跑**（預覽的母帶與音樂床都是短的）。
 
 配音跑完會**比對句數**：三個角色的 `voice-durations-*.json` 少任何一句就中止，
 因為往下跑會做出「字幕對不上聲音」的影片。再跑一次只會補缺的那幾句。
 
----
-
-## 2A1 之後新增
-
-| 檔案 | 做什麼 |
-|---|---|
-| `lib/sketch.mjs` | 手繪教室風：版面常數、SVG 濾鏡、字幕對話框、等待鬧鐘、收斂過的字卡與動畫（範例：`lessons/_reference-2A1/`） |
-| `produce/mk-clips.mjs` | 教案螢幕錄影裁區段、變速撐滿段落、靜音；讀 build 產生的 `clip-plan.json`，`run-pipeline` 自動跑 |
-| `produce/mk-bgm.py` | 合成輕快背景音樂並接長到片長；缺音樂時 `run-pipeline` 自動跑 |
-| `produce/gen-voice-gemini.mjs` | Gemini TTS 備案（`TTS_RPM`、`TTS_MODEL`），用時複製成 `gen-voice.mjs` |
+渲染參數：`--workers 6`（M3 Pro 實測，見 PIPELINE.md「渲染速度」），預覽另加 `--quality draft`。

@@ -10,7 +10,7 @@
 //   2. 解壓 pptx，逐頁抽出文字與圖片對應，寫成 scripts/教案摘要.md
 //   3. 把所有圖片與影片抽到 assets/<slug>/raw/，附上尺寸與長寬比
 //   4. 產生 course.json（路徑都帶 slug）
-//   5. 產生 script-data.mjs 骨架（含 speechText/voiceId，直接可跑）
+//   5. 產生 script-data.mjs 骨架（speechText/voiceId 接 tools/lib/speech.mjs，直接可跑）
 //
 // 刻意不做的事：寫講稿、設計版面。那兩件要看著教案判斷，不是腳本能生的。
 import { execFileSync } from 'node:child_process';
@@ -145,47 +145,60 @@ if (SUMMARY_ONLY) {
 // --- 5. course.json ---
 writeFileSync(join(SCRIPTS, 'course.json'), JSON.stringify({
   slug: SLUG,
-  title: `${SLUG} — 1~3 年級教學影片講稿`,
-  grade: '1~3 年級',
-  scriptMd: 'grade1-3.md',
+  title: `${SLUG} — 小三~國一教學影片講稿`,
+  grade: '小三~國一',
+  scriptMd: 'grade3-7.md',
   voiceDir: `assets/${SLUG}/voice`,
   bgmMusic: `assets/${SLUG}/bgm-music.m4a`,
   bgm: `assets/${SLUG}/bgm.m4a`,
   stepsDir: `assets/${SLUG}/steps`,
   minDuration: 900,   // 成品抽驗的片長下限（秒）；這門課預期多短就改多少，設 0 關閉
   capture: { dpr: 2, box: [0, 46, 1248, 702] },
+  // 這門課的唸法字典：字幕寫法 → TTS 要唸的字（試聽唸錯才加；全部課程都會錯的放 tools/lib/pronounce.mjs）
+  pronounce: {},
   checkIns: ['準備好了嗎', '一樣嗎', '卡進去了嗎', '做出來了嗎', '打開了嗎', '做到了嗎', '排排看', '跟著做一次'],
 }, null, 2) + '\n');
 
 // --- 6. script-data.mjs 骨架 ---
-writeFileSync(join(SCRIPTS, 'script-data.mjs'), `// ${SLUG} — 1~3 年級教學影片講稿資料（單一事實來源）
+writeFileSync(join(SCRIPTS, 'script-data.mjs'), `// ${SLUG} — 小三~國一教學影片講稿資料（單一事實來源）
 // 由 prep-course.mjs 產生骨架，內容要自己寫。寫之前先讀：
 //   - scripts/教案摘要.md              這門課的教案內容
 //   - .claude/skills/teaching-video-pipeline/references/teaching-rhythm.md   節奏與四拍法則
-import { createHash } from 'node:crypto';
+// 配音唸法（數字轉中文讀音、唸法字典、行內 {字幕|唸法}）統一在 tools/lib/speech.mjs，規則見 references/voice.md「唸法」
+// tone／lead 是可選的配音語氣（見 references/voice-gemini.md「配音語氣」）
+import { makeSpeech } from '../../../tools/lib/speech.mjs';
+export const { speechText, voiceId } = makeSpeech(import.meta.url);
 
-// tone／lead 是可選的配音語氣（見 SKILL.md「配音語氣」），沒寫就跟舊的雜湊一樣，既有音檔快取不會失效
-export const voiceId = (t, ln = {}) => createHash('sha1')
-  .update(speechText(t) + (ln.lead ? '|lead:' + ln.lead : '') + (ln.tone ? '|tone:' + ln.tone : ''))
-  .digest('hex').slice(0, 10);
-
-export const speechText = (t) =>
-  t
-    .replace(/[「」『』（）《》〈〉]/g, '')   // 引號會讓 TTS 在中間硬停一拍
-    .replace(/＿+/g, '什麼')                  // 填空底線唸不出來，改成疑問詞
-    .replace(/[—–]+/g, '，')                  // 破折號改成短停頓
-    .replace(/[…⋯]+/g, '，')                  // 刪節號同上
-    .replace(/，{2,}/g, '，')
-    .replace(/[。，、]+$/, '')                 // 句尾句號會拖出一段長尾音
-    .trim();
-
+// 開場：打招呼 → 跟主題有關的寒暄 2~3 輪（hold: 1，不出鐘）→ 今天上什麼＋播成品 → 痛點 → 學習目標（goal: true）
+// 題目才加 quiz: true（出鬧鐘）；角色程式講完、播完整專題前加 vis: 'codeCheck' 逐角色檢查
+// 結尾：複習 → 回扣痛點 → 總結 2~3 件事 → 三個角色 goodbye（片頭／片尾的 ACLE 影片由 timeline.mjs 自動加）
 export const SEGS = [
-  { id: 'c1', title: '章節卡：TODO', part: '第一部分：開場與引起動機', vis: 'chapter', chapter: true,
+  { id: 's01', title: '開場：打招呼與寒暄', part: '第一部分：開場與引起動機', vis: 'talk', lines: [
+    { who: 'Cooper', action: 'greeting', text: '嗨，大家好！我是 Cooper 老師。' },
+    { who: 'Cora',   action: 'greeting', text: '我是 Cora！' },
+    { who: 'Max',    action: 'greeting', text: '我是 Max，今天也請多指教！' },
+    { who: 'Cooper', action: 'talking',  text: 'TODO：跟今天主題有關的寒暄問句？', hold: 1 },
+  ]},
+  { id: 's02', title: '開場：今天上什麼、痛點、學習目標', vis: 'talk', lines: [
+    { who: 'Cooper', action: 'talking',  text: 'TODO：今天我們就要來製作⋯⋯先看看做好的樣子。' },
+    { who: 'Cooper', action: 'talking',  text: 'TODO：做完這個，你就會知道⋯⋯', goal: true },
+  ]},
+  { id: 'c1', title: '章節卡：TODO', vis: 'chapter', chapter: true,
     chapNo: '1', chapTitle: 'TODO', lines: [
     { who: 'Cooper', action: 'talking', text: '第一章，TODO。' },
   ]},
+  { id: 'end', title: '結尾：總結與道別', vis: 'talk', lines: [
+    { who: 'Cooper', action: 'talking', text: 'TODO：今天我們學了三件事。' },
+    { who: 'Cooper', action: 'goodbye', text: '今天就到這裡，我們下次見！' },
+    { who: 'Cora',   action: 'goodbye', text: '大家掰掰！' },
+    { who: 'Max',    action: 'goodbye', text: 'TODO：呼應開場寒暄的道別。' },
+  ]},
 ];
 `);
+
+// --- 7. build-composition.mjs 範本（時間軸／角色／對話框都在 tools/lib/timeline.mjs，這份只放畫面） ---
+writeFileSync(join(SCRIPTS, 'build-composition.mjs'),
+  readFileSync(join(ROOT, 'tools', 'templates', 'build-composition.mjs'), 'utf-8').replaceAll('__SLUG__', SLUG));
 
 // 清掉解壓暫存
 execFileSync('rm', ['-rf', TMP]);
@@ -200,6 +213,6 @@ console.log(`
 
 接下來（這兩步要人／Agent 判斷，不是腳本能生的）：
   1. 讀教案摘要 → 寫 script-data.mjs
-  2. 寫 build-composition.mjs（從 lessons/_reference-2A5/scripts/ 那份改）
+  2. 寫 build-composition.mjs（參考 2A1：git show f425ad6:lessons/_reference-2A1/scripts/build-composition.mjs）
   然後跑：cd lessons/${SLUG}/scripts && node ../../../tools/run-pipeline.mjs
 `);
